@@ -78,8 +78,6 @@ const SLICES = 16;
     const floor = stage.querySelector<HTMLElement>('.floor')!;
     const cards = [...stage.querySelectorAll<HTMLElement>('.card')];
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const vt = (fn: () => void) => (!document.startViewTransition || reduce ? (fn(), null) : document.startViewTransition(fn));
-
     // --- Loop: wheel/drag feed `target`, `cur` eases toward it, every slice sits on a cylinder
     // and a travelling wave ripples through them in proportion to speed.
     const slices = cards.map((c) => [...c.querySelectorAll<HTMLElement>('.slice')]);
@@ -153,57 +151,16 @@ const SLICES = 16;
       if (i >= 0) target = cur + wrapped(i);
     });
 
-    // --- Panel photos bow with scroll speed: above the centre they tip one way, below the other,
-    // plus a ripple, so the column flexes like the loop outside.
-    const bend = (dialog: HTMLDialogElement) => {
-      const figs = [...dialog.querySelectorAll<HTMLElement>('.shots figure')];
-      let last = dialog.scrollTop, v = 0, tt = 0;
-      const tick = () => {
-        if (!dialog.open) { figs.forEach((f) => (f.style.transform = '')); return; }
-        const st = dialog.scrollTop;
-        v += (Math.max(-60, Math.min(60, st - last)) - v) * 0.15;
-        last = st;
-        tt += 1 / 60;
-        const h = dialog.clientHeight;
-        figs.forEach((f) => {
-          const r = f.getBoundingClientRect();
-          if (r.bottom < 0 || r.top > h) return;
-          const y = ((r.top + r.height / 2) / h - 0.5) * 2;
-          const rx = v * (0.3 * y + 0.12 * Math.sin(y * 4 - tt * 6));
-          f.style.transform = Math.abs(v) < 0.05 ? '' : `perspective(1200px) rotateX(${rx}deg) scale(${1 - Math.abs(v) * 0.0015})`;
-        });
-        requestAnimationFrame(tick);
-      };
-      tick();
-    };
-
-    // --- Reels: the card photo morphs into the first photo of that category's panel.
+    // --- Reels: open that category's panel (CSS handles the entrance).
     const open = (name: string, card: HTMLElement) => {
       const dialog = document.querySelector<HTMLDialogElement>(`dialog[data-reel="${name}"]`)!;
-      const from = card.querySelectorAll('img')[N >> 1]; // middle slice sits closest to the card's true position
-      const to = dialog.querySelector('.shots img') as HTMLImageElement;
       dialog.scrollTop = 0;
-      from.style.viewTransitionName = 'reel-photo';
-      const t = vt(() => {
-        from.style.viewTransitionName = '';
-        to.style.viewTransitionName = 'reel-photo';
-        dialog.showModal();
-        if (!reduce) bend(dialog);
-      });
-      const clear = () => (to.style.viewTransitionName = from.style.viewTransitionName = '');
-      t ? t.finished.finally(clear) : clear();
+      dialog.showModal();
 
       const close = () => {
         dialog.removeEventListener('cancel', onCancel);
-        const scrolled = dialog.scrollTop > 40; // first photo off-screen: plain fade instead of a morph
-        if (!scrolled) to.style.viewTransitionName = 'reel-photo';
-        const t = vt(() => {
-          to.style.viewTransitionName = '';
-          dialog.close();
-          if (!scrolled) from.style.viewTransitionName = 'reel-photo';
-          card.querySelector('button')!.focus({ preventScroll: true });
-        });
-        t ? t.finished.finally(clear) : clear();
+        dialog.close();
+        card.querySelector('button')!.focus({ preventScroll: true });
       };
       const onCancel = (e: Event) => { e.preventDefault(); close(); };
       dialog.addEventListener('cancel', onCancel);
@@ -321,6 +278,8 @@ const SLICES = 16;
     .right { display: none; }
   }
 
-  :global(::view-transition-group(reel-photo)) { animation-duration: 0.7s; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
-  :global(::view-transition-old(reel-photo)), :global(::view-transition-new(reel-photo)) { height: 100%; object-fit: cover; }
+  .reel[open] { animation: reel-in 0.5s var(--ease-out); }
+  .reel[open]::backdrop { animation: fade-in 0.4s ease-out; }
+  @keyframes reel-in { from { opacity: 0; transform: translateY(2rem) scale(0.98); } }
+  @keyframes fade-in { from { opacity: 0; } }
 </style>

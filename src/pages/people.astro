@@ -104,9 +104,8 @@ const groups = await Promise.all(
 </script>
 
 <style>
-  /* Zero-height layer: the flight floats over the page while everything scrolls; .board ends before the footer, releasing it. */
-  .sky { position: sticky; top: 0; z-index: 3; pointer-events: none; aspect-ratio: 1024 / 326; }
-  .sky + :global(.intro) { margin-top: calc(-100% * 326 / 1024); }
+  .board { position: relative; }
+  .sky { position: absolute; inset: 0 0 auto; z-index: 3; pointer-events: none; aspect-ratio: 1024 / 326; }
   /* Route is drawn at the screenshot's 1024×326 proportions, scaled to full width. */
   .route, .plane { position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none; }
   .route { width: 100%; height: auto; overflow: visible; }
