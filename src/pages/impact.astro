@@ -1,0 +1,35 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Stats from '../components/Stats.astro';
+import Figure from '../components/Figure.astro';
+import { stats, quotes } from '../data/stats';
+import culture from '../assets/work-culture.jpg';
+---
+
+<Layout title="Impact" description="The numbers and the people behind IAESTE LC Karunya's exchanges.">
+  <PageIntro label="Impact" title="Measured in numbers. Remembered in people." />
+
+  <section class="container" aria-label="Key figures">
+    <Stats stats={stats} />
+  </section>
+
+  <section class="section container cols-2">
+    <Figure src={culture} alt="International and Indian students sharing a meal on banana leaves." ratio="4 / 5" />
+    <div class="stack quotes">
+      <p class="label">In their words</p>
+      {quotes.map((q) => (
+        <figure class="quote" data-reveal>
+          <blockquote class="h2">“{q.text}”</blockquote>
+          <figcaption class="muted">{q.name} · {q.role}</figcaption>
+        </figure>
+      ))}
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .quotes { align-content: center; gap: var(--s-8); }
+  .quote { display: grid; gap: var(--s-4); }
+  figcaption { font-size: var(--fs-sm); }
+</style>

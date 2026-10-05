@@ -1,0 +1,66 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Figure from '../components/Figure.astro';
+import Button from '../components/Button.astro';
+import campus from '../assets/campus.jpg';
+
+const principles = [
+  { title: 'Merit over means', text: 'Every internship is paid, so the chance to go abroad depends on ability, not family income.' },
+  { title: 'Reciprocity', text: 'For every student we send, we host one. The network only works if every committee gives as much as it takes.' },
+  { title: 'Care', text: 'An internship abroad is a big step. We stay with our trainees, outgoing and incoming, from the first email to the flight home.' },
+];
+---
+
+<Layout title="About" description="Who we are: the Karunya local committee of IAESTE, the international student exchange for technical experience.">
+  <PageIntro
+    label="About"
+    title="A student-run bridge to the world's workplaces."
+    lede="IAESTE LC Karunya is run by students and faculty at Karunya Institute of Technology and Sciences, as part of IAESTE India and the global IAESTE network."
+  />
+
+  <div class="container">
+    <Figure src={campus} alt="Students walking through the green Karunya campus beneath misty hills." ratio="21 / 9" sizes="100vw" parallax />
+  </div>
+
+  <section class="section container cols-2">
+    <div class="stack">
+      <p class="label">The network</p>
+      <h2 class="h2" data-reveal="lines">Born in 1948 to rebuild trust through work.</h2>
+    </div>
+    <div class="stack body" data-reveal="stagger">
+      <p>IAESTE, the International Association for the Exchange of Students for Technical Experience, was founded at Imperial College London in 1948 by ten countries recovering from war. Its idea was simple: students who have worked side by side are unlikely to see each other as enemies.</p>
+      <p>Today the network spans more than 80 countries. Each year, national and local committees raise internship offers from employers at home and exchange them with committees abroad.</p>
+      <p>LC Karunya is one of those committees. We raise offers in the Coimbatore region, nominate Karunya students for offers abroad, and host the international trainees who come to work here.</p>
+    </div>
+  </section>
+
+  <section class="section container cols-2" aria-labelledby="principles">
+    <div class="stack">
+      <p class="label">What we believe</p>
+      <h2 id="principles" class="h2" data-reveal="lines">Three principles.</h2>
+    </div>
+    <ol class="rows" data-reveal="stagger">
+      {principles.map((p, i) => (
+        <li class="principle">
+          <span class="index">0{i + 1}</span>
+          <h3 class="h2">{p.title}</h3>
+          <p class="muted">{p.text}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="section container stack">
+    <h2 class="h2" data-reveal="lines">Meet the people who run it.</h2>
+    <div><Button href="/people">Our team</Button></div>
+  </section>
+</Layout>
+
+<style>
+  .body { font-size: var(--fs-md); max-width: 40rem; }
+  .principle { display: grid; gap: var(--s-3); }
+  @media (min-width: 48rem) {
+    .principle { grid-template-columns: 3rem 1fr 1fr; align-items: baseline; gap: var(--s-5); }
+  }
+</style>

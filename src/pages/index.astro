@@ -1,0 +1,315 @@
+---
+import { Image } from 'astro:assets';
+import Layout from '../layouts/Layout.astro';
+import Button from '../components/Button.astro';
+import Figure from '../components/Figure.astro';
+import ProgramList from '../components/ProgramList.astro';
+import Stats from '../components/Stats.astro';
+import Marquee from '../components/Marquee.astro';
+import { programs } from '../data/programs';
+import { stats } from '../data/stats';
+import { news } from '../data/news';
+import hero2 from '../assets/hero-2.jpg';
+import hero3 from '../assets/hero-3.jpg';
+
+const slides = [
+  { src: hero2, alt: 'International trainees and Karunya students in Indian traditional wear on campus steps.' },
+  { src: hero3, alt: 'The committee holding a RaagLeela banner at the Karunya Global Showcase 2026.' },
+];
+import campus from '../assets/campus.jpg';
+
+const steps = programs.slice(0, 4);
+const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+---
+
+<Layout intro>
+  <!-- 01 · Hero -->
+  <section class="hero" data-theme="dark" aria-labelledby="hero-title">
+    <div class="hero-media" data-hero="media">
+      {slides.map((s, i) => (
+        <figure class:list={['slide', { 'is-active': i === 0 }]} aria-hidden={i ? 'true' : undefined}>
+          <Image
+            src={s.src}
+            alt={s.alt}
+            widths={[800, 1280, 1920, s.src.width].filter((w) => w <= s.src.width)}
+            sizes="100vw"
+            loading={i ? 'lazy' : 'eager'}
+            fetchpriority={i ? undefined : 'high'}
+          />
+        </figure>
+      ))}
+    </div>
+    <div class="hero-body container">
+      <p class="label" data-hero="text">IAESTE · Local Committee Karunya, Coimbatore</p>
+      <h1 id="hero-title" class="display" data-hero="title">Engineering careers, built across borders.</h1>
+      <div class="hero-foot">
+        <p class="lede" data-hero="text">
+          We connect Karunya students with paid technical internships in more than 80 countries, and welcome the world's
+          students to South India in return.
+        </p>
+        <div class="ctas">
+          <span data-hero="cta"><Button href="/programs" variant="light">Explore our programs</Button></span>
+          <span data-hero="cta"><Button href="/get-involved" variant="ghost">Get involved</Button></span>
+        </div>
+      </div>
+      <div class="hero-meta index" data-hero="meta">
+        <span>01 / 05</span>
+        <div class="slides-nav" role="group" aria-label="Hero photos">
+          {slides.map((_, i) => (
+            <button type="button" class="dot" data-slide={i} aria-label={`Show photo ${i + 1} of ${slides.length}`} aria-current={i === 0 ? 'true' : undefined}><span></span></button>
+          ))}
+          <button type="button" class="pause" aria-pressed="false">Pause</button>
+        </div>
+        <span class="scroll-cue" aria-hidden="true">Scroll</span>
+      </div>
+    </div>
+  </section>
+
+  <Marquee />
+
+  <!-- 02 · Mission (pinned story) -->
+  <section class="mission" data-story="mission" aria-labelledby="mission-title">
+    <div class="pin">
+      <div class="copy container" data-copy>
+        <p class="label">02 / 05 — Mission</p>
+        <h2 id="mission-title" class="h1">Our mission is simple.</h2>
+        <p class="words" data-words>
+          Give every Karunya student the chance to learn engineering where it is practised: in labs, plants and studios
+          across the world. Then bring the world's students here, and look after them like family.
+        </p>
+      </div>
+      <Figure src={campus} alt="Karunya campus beneath the misty Western Ghats." ratio="16 / 9" sizes="100vw" mask={false} class="mission-media" data-theme="dark" data-media>
+        <div class="statement" data-statement>
+          <div class="container">
+            <p class="label">One network since 1948</p>
+            <p class="h1">Every exchange is an act of trust between two countries.</p>
+          </div>
+        </div>
+      </Figure>
+    </div>
+  </section>
+
+  <!-- 03 · Impact -->
+  <section class="section" data-theme="dark" aria-labelledby="impact-title">
+    <div class="container">
+      <div class="sec-head">
+        <p class="label">03 / 05 — Impact</p>
+        <h2 id="impact-title" class="h2" data-reveal="lines">A small committee inside a very large network.</h2>
+      </div>
+      <Stats stats={stats} />
+      <p class="more"><a class="link" href="/impact">See our impact <span class="arrow" aria-hidden="true">→</span></a></p>
+    </div>
+  </section>
+
+  <!-- 04 · What we do (split screen) -->
+  <section class="split section" data-story="split" aria-labelledby="work-title">
+    <div class="container split-grid" style={`--n:${steps.length}`}>
+      <p class="label mobile-label" aria-hidden="true">04 / 05 — What we do</p>
+      <div class="rail">
+        <div class="sticky">
+          <p class="label">04 / 05 — What we do</p>
+          <h2 id="work-title" class="sr-only">What we do</h2>
+          <p class="count index" aria-hidden="true"><span data-step-count>01</span> / {String(steps.length).padStart(2, '0')}</p>
+          <div class="bar" aria-hidden="true"><i data-step-bar></i></div>
+          <div class="texts">
+            {steps.map((p, i) => (
+              <div class="text" class:list={{ 'is-active': i === 0 }} data-step-text>
+                <h3 class="h1">{p.title}</h3>
+                <p class="lede">{p.summary}</p>
+                <a class="link" href={`/programs/${p.slug}`}>Read more <span class="sr-only">about {p.title}</span> <span class="arrow" aria-hidden="true">→</span></a>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      {steps.map((p, i) => (
+        <div class="step" style={`--row:${i + 1}`} data-step-media>
+          <Figure src={p.image} alt={p.imageAlt} ratio="4 / 5" />
+          <div class="caption">
+            <span class="index">{String(i + 1).padStart(2, '0')}</span>
+            <h3 class="h2">{p.title}</h3>
+            <p class="muted">{p.summary}</p>
+            <a class="link" href={`/programs/${p.slug}`}>Read more <span class="sr-only">about {p.title}</span> →</a>
+          </div>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- 05 · Programs -->
+  <section class="section" aria-labelledby="programs-title">
+    <div class="container">
+      <div class="sec-head">
+        <p class="label">05 / 05 — Programs</p>
+        <h2 id="programs-title" class="h2" data-reveal="lines">Everything we run, in one place.</h2>
+      </div>
+      <ProgramList programs={programs} />
+    </div>
+  </section>
+
+  <!-- Latest -->
+  <section class="section news" aria-labelledby="news-title">
+    <div class="container news-grid">
+      <div>
+        <p class="label">Latest</p>
+        <h2 id="news-title" class="h2" data-reveal="lines">News from the committee.</h2>
+        <p class="more"><a class="link" href="/resources">All news & resources <span class="arrow" aria-hidden="true">→</span></a></p>
+      </div>
+      <ul data-reveal="stagger">
+        {news.slice(0, 3).map((n) => (
+          <li>
+            <a href={n.href} class="post">
+              <span class="index"><time datetime={n.date}>{fmt(n.date)}</time> · {n.category}</span>
+              <span class="post-title">{n.title}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  // The active dot's fill animation is the timer: `animationend` advances, pausing freezes bar and clock together.
+  function heroSlider() {
+    const hero = document.querySelector<HTMLElement>('.hero');
+    if (!hero) return;
+    const slides = [...hero.querySelectorAll<HTMLElement>('.slide')];
+    const dots = [...hero.querySelectorAll<HTMLButtonElement>('.dot')];
+    const pause = hero.querySelector<HTMLButtonElement>('.pause')!;
+    let i = 0;
+    const go = (n: number) => {
+      slides[i].classList.remove('is-active');
+      slides[i].setAttribute('aria-hidden', 'true');
+      dots[i].removeAttribute('aria-current');
+      i = (n + slides.length) % slides.length;
+      slides[i].classList.add('is-active');
+      slides[i].removeAttribute('aria-hidden');
+      dots[i].setAttribute('aria-current', 'true');
+    };
+    dots.forEach((d, n) => {
+      d.addEventListener('click', () => go(n));
+      d.firstElementChild!.addEventListener('animationend', () => go(i + 1));
+    });
+    pause.addEventListener('click', () => {
+      const paused = hero.classList.toggle('is-paused');
+      pause.setAttribute('aria-pressed', String(paused));
+      pause.textContent = paused ? 'Play' : 'Pause';
+    });
+  }
+  document.addEventListener('astro:page-load', heroSlider);
+</script>
+
+<style>
+  /* Hero */
+  .hero { position: relative; min-height: 100svh; display: grid; overflow: hidden; }
+  .hero-media { position: absolute; inset: 0; }
+  /* Incoming slide fades in on top; the outgoing one stays opaque underneath until it's covered. */
+  .slide { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity 0s 1.4s; }
+  .slide.is-active { z-index: 1; opacity: 1; transition: opacity 1.4s var(--ease-in-out); }
+  .slide img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; transform: scale(1.08); transition: transform 0s 1.4s; }
+  .slide.is-active img { transform: scale(1); transition: transform 6s linear; }
+  .hero-media::after {
+    content: ''; position: absolute; inset: 0; z-index: 2;
+    background:
+      linear-gradient(90deg, rgb(15 15 14 / 0.55) 0%, rgb(15 15 14 / 0) 60%),
+      linear-gradient(180deg, rgb(15 15 14 / 0.45) 0%, rgb(15 15 14 / 0) 30%, rgb(15 15 14 / 0.25) 55%, rgb(15 15 14 / 0.85) 100%);
+  }
+  .hero-body {
+    position: relative; display: grid; align-content: end; gap: var(--s-5);
+    padding-top: calc(var(--header-h) + var(--s-7)); padding-bottom: var(--s-7);
+  }
+  .hero h1 { max-width: 11ch; font-size: min(var(--fs-2xl), 11svh); } /* short viewports (browser chrome) shouldn't push the headline up */
+  .hero .lede { color: rgb(242 241 236 / 0.85); }
+  .hero .label { color: rgb(242 241 236 / 0.85); }
+  .hero-foot { display: grid; gap: var(--s-6); align-items: end; }
+  .ctas { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+  .ctas > span { display: inline-flex; }
+  .hero-meta { display: flex; justify-content: space-between; color: rgb(242 241 236 / 0.7); padding-top: var(--s-5); border-top: 1px solid var(--line-ink); }
+  .slides-nav { display: flex; align-items: center; gap: var(--s-2); }
+  .dot { padding: var(--s-3) 0; }
+  .dot span { position: relative; display: block; width: 2.75rem; height: 2px; overflow: hidden; background: rgb(242 241 236 / 0.25); }
+  .dot span::after { content: ''; position: absolute; inset: 0; background: var(--on-ink); transform: scaleX(0); transform-origin: 0 50%; }
+  .dot[aria-current] span::after { animation: slide-progress 5s linear forwards; }
+  .hero.is-paused .dot[aria-current] span::after, :global(html.intro) .dot span::after { animation-play-state: paused; }
+  @keyframes slide-progress { to { transform: scaleX(1); } }
+  .pause { margin-left: var(--s-3); color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+  .pause:hover { color: var(--on-ink); }
+  @media (prefers-reduced-motion: reduce) {
+    .dot[aria-current] span::after { animation: none; transform: scaleX(1); }
+    .pause { display: none; }
+    .slide.is-active img { transform: none; }
+  }
+  .scroll-cue { position: relative; padding-right: 1.25rem; }
+  .scroll-cue::after {
+    content: ''; position: absolute; right: 0; top: 0.2em; width: 1px; height: 0.9em; background: currentColor;
+    animation: cue 2.2s var(--ease-in-out) infinite; transform-origin: 50% 0;
+  }
+  @keyframes cue { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); transform-origin: 50% 0; } 51% { transform-origin: 50% 100%; } 100% { transform: scaleY(0); transform-origin: 50% 100%; } }
+  @media (min-width: 64rem) {
+    .hero-foot { grid-template-columns: 1fr auto; }
+  }
+
+  /* Mission — static by default (no JS / reduced motion), pinned story with motion */
+  .mission { padding-block: var(--section); }
+  .copy { display: grid; gap: var(--s-5); margin-bottom: var(--s-7); }
+  .words { font-family: var(--font-display); font-size: var(--fs-lg); line-height: 1.2; letter-spacing: -0.025em; max-width: 28ch; }
+  .mission :global(.mission-media) { width: 100%; border-radius: 0; }
+  .statement {
+    position: absolute; inset: auto 0 0 0;
+    padding-block: var(--s-9) var(--s-7); color: var(--on-ink);
+    background: linear-gradient(180deg, transparent, rgb(15 15 14 / 0.8));
+  }
+  .statement .container { display: grid; gap: var(--s-4); }
+  .statement .h1 { max-width: 18ch; }
+  .statement .label { color: var(--on-ink-muted); }
+
+  :global(html.motion) .mission { height: 420svh; padding: 0; }
+  :global(html.motion) .pin { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+  :global(html.motion) .copy { position: absolute; inset: 0; z-index: 1; align-content: center; margin: 0 auto; }
+  :global(html.motion) .mission :global(.mission-media) { position: absolute; inset: 0; height: 100%; }
+  @media (min-width: 64rem) {
+    :global(html.motion) .copy { padding-right: 42%; }
+  }
+  @media (max-width: 63.99rem) {
+    :global(html.motion) .copy { align-content: start; padding-top: calc(var(--header-h) + var(--s-6)); }
+    :global(html.motion) .words { font-size: var(--fs-md); }
+  }
+
+  /* Section heads */
+  .sec-head { display: grid; gap: var(--s-4); margin-bottom: var(--s-8); max-width: 40rem; }
+  .more { margin-top: var(--s-7); font-size: var(--fs-sm); }
+
+  /* Split screen */
+  .rail { display: none; }
+  .split-grid { display: grid; gap: var(--s-8); }
+  .caption { display: grid; gap: var(--s-2); margin-top: var(--s-5); }
+  @media (min-width: 64rem) {
+    .split-grid { grid-template-columns: 5fr 7fr; column-gap: var(--s-8); row-gap: 18svh; }
+    .rail { display: block; grid-column: 1; grid-row: 1 / span var(--n); }
+    .sticky { position: sticky; top: 0; height: 100svh; display: grid; align-content: center; gap: var(--s-5); }
+    .step { grid-column: 2; grid-row: var(--row); }
+    .caption, .mobile-label { display: none; }
+    .count { font-size: var(--fs-md); color: var(--text); }
+    .bar { width: 1px; height: 4rem; background: var(--line); }
+    .bar i { display: block; height: 100%; background: var(--accent); transform-origin: 50% 0; }
+    .texts { display: grid; }
+    .text {
+      grid-area: 1 / 1; display: grid; gap: var(--s-5); align-content: start;
+      opacity: 0; visibility: hidden; transform: translateY(1rem);
+      transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-slow) var(--ease-out), visibility 0s var(--dur-base);
+    }
+    .text.is-active { opacity: 1; visibility: visible; transform: none; transition-delay: 0.1s, 0.1s, 0s; }
+  }
+
+  /* News */
+  .news { background: var(--surface); }
+  .news-grid { display: grid; gap: var(--s-7); }
+  .news ul { border-top: 1px solid var(--line); }
+  .post { display: grid; gap: var(--s-2); padding-block: var(--s-5); border-bottom: 1px solid var(--line); }
+  .post-title { font-family: var(--font-display); font-size: var(--fs-md); letter-spacing: -0.015em; transition: color var(--dur-fast); }
+  .post:hover .post-title { color: var(--accent); }
+  @media (min-width: 64rem) {
+    .news-grid { grid-template-columns: 5fr 7fr; column-gap: var(--s-8); }
+  }
+</style>

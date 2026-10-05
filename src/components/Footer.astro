@@ -1,0 +1,58 @@
+---
+import Button from './Button.astro';
+import { nav, cta, site } from '../data/site';
+---
+
+<footer class="footer" data-theme="dark">
+  <div class="container">
+    <p class="label">What's next</p>
+    <h2 class="display headline" data-reveal="lines">Ready to work <br />across borders?</h2>
+    <Button href={cta.href} variant="light">{cta.label}</Button>
+
+    <div class="cols">
+      <div>
+        <img class="logo" src="/logo.png" alt={site.name} width="326" height="440" loading="lazy" />
+        <address class="muted">{site.address}</address>
+      </div>
+      <nav aria-label="Footer">
+        <p class="label">Organization</p>
+        <ul>
+          <li><a class="link" href="/">Home</a></li>
+          {nav.map((l) => <li><a class="link" href={l.href}>{l.label}</a></li>)}
+        </ul>
+      </nav>
+      <div>
+        <p class="label">Follow</p>
+        <ul>
+          {site.socials.map((s) => <li><a class="link" href={s.href} target="_blank" rel="noopener">{s.label}</a></li>)}
+        </ul>
+      </div>
+      <div>
+        <p class="label">Contact</p>
+        <ul><li><a class="link" href={`mailto:${site.email}`}>{site.email}</a></li></ul>
+      </div>
+    </div>
+
+    <div class="base muted">
+      <p>© {new Date().getFullYear()} {site.name}. A local committee of IAESTE India.</p>
+      <a class="link" href="#main">Back to top ↑</a>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .footer { padding-block: var(--section) var(--s-6); }
+  .headline { margin: var(--s-5) 0 var(--s-7); max-width: 14ch; }
+  .cols {
+    display: grid; gap: var(--s-7) var(--s-5); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    margin-top: var(--s-9); padding-top: var(--s-6); border-top: 1px solid var(--line);
+    font-size: var(--fs-sm);
+  }
+  .cols ul { display: grid; gap: var(--s-2); margin-top: var(--s-4); }
+  .logo { width: 5.5rem; height: auto; margin-bottom: var(--s-5); }
+  address { font-style: normal; max-width: 28ch; }
+  .base {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-4);
+    margin-top: var(--s-8); font-size: var(--fs-xs);
+  }
+</style>

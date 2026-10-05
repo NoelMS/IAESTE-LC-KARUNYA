@@ -1,0 +1,50 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Button from '../components/Button.astro';
+import { site } from '../data/site';
+
+const mail = (subject: string) => `mailto:${site.email}?subject=${encodeURIComponent(subject)}`;
+const ways = [
+  { who: 'Students', title: 'Apply for an internship abroad', text: 'Applications open each October. Check eligibility, then register your interest.', cta: 'Register interest', href: mail('Internship application') },
+  { who: 'Employers', title: 'Host an international trainee', text: 'Offer a paid placement of six weeks or more. We handle selection and logistics.', cta: 'Offer an internship', href: mail('Hosting a trainee') },
+  { who: 'Volunteers', title: 'Join the committee', text: 'Help run exchanges, host trainees and build partnerships. Recruitment opens each semester.', cta: 'Join us', href: mail('Joining the committee') },
+  { who: 'Alumni', title: 'Mentor the next cohort', text: 'Share your exchange experience at workshops, or review applications.', cta: 'Get in touch', href: mail('Alumni mentoring') },
+];
+---
+
+<Layout title="Get involved" description="Apply for an internship, host a trainee, or join IAESTE LC Karunya.">
+  <PageIntro label="Get involved" title="There's a place for you in the exchange." />
+
+  <section class="container" aria-label="Ways to get involved">
+    <ol class="rows">
+      {ways.map((w, i) => (
+        <li class="way" data-reveal>
+          <span class="index">0{i + 1} · {w.who}</span>
+          <h2 class="h2">{w.title}</h2>
+          <p class="muted">{w.text}</p>
+          <div><Button href={w.href} variant="ghost">{w.cta}</Button></div>
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="section container cols-2" aria-labelledby="contact">
+    <h2 id="contact" class="h2">Contact</h2>
+    <div class="stack">
+      <a class="link email" href={`mailto:${site.email}`}>{site.email}</a>
+      <address class="muted">{site.address}</address>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .way { display: grid; gap: var(--s-4); padding-block: var(--s-7); }
+  .way p { max-width: 44ch; }
+  @media (min-width: 64rem) {
+    .way { grid-template-columns: 10rem 1.3fr 1fr 12rem; align-items: baseline; gap: var(--s-6); }
+    .way > div { justify-self: end; }
+  }
+  .email { font-family: var(--font-display); font-size: var(--fs-lg); letter-spacing: -0.02em; justify-self: start; }
+  address { font-style: normal; max-width: 34ch; }
+</style>

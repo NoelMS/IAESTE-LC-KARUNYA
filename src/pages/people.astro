@@ -1,0 +1,147 @@
+---
+import { Image, getImage } from 'astro:assets';
+import Layout from '../layouts/Layout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import { teams } from '../data/people';
+
+const initials = (n: string) => n.split(' ').map((w) => w[0]).slice(0, 2).join('');
+const full = async (img?: ImageMetadata) => img && (await getImage({ src: img, width: 1200 })).src;
+const groups = await Promise.all(
+  teams.map(async (t) => ({ ...t, members: await Promise.all(t.members.map(async (m) => ({ ...m, full: await full(m.image) }))) })),
+);
+---
+
+<Layout title="People" description="The students and faculty behind IAESTE LC Karunya.">
+  <div class="board">
+  <div class="sky">
+    <svg class="route" viewBox="0 0 1024 326" aria-hidden="true" data-flight>
+      <path class="flight-path" d="M-40 275 C40 225 150 150 250 126 C290 120 330 122 370 132 C470 160 600 205 700 222 C760 230 790 222 830 205 C900 175 980 145 1064 105" vector-effect="non-scaling-stroke" />
+    </svg>
+    <svg class="plane" viewBox="0 0 34 32" aria-hidden="true">
+      <path d="M31 16c0-1-1-1.5-3-1.5h-9L13 4h-2.5L14 14.5H7l-2.5-4h-2L4 16l-1.5 5.5h2l2.5-4h7L10.5 28H13l6-10.5h9c2 0 3-.5 3-1.5z" />
+    </svg>
+  </div>
+  <PageIntro
+    label="People"
+    title="Run by students, for students."
+    lede="Every member is a volunteer. Most have been on exchange themselves, or hosted someone who has."
+  />
+  {groups.map((t) => (
+    <section class="section container cols-2 team">
+      <h2 class="h2">{t.title}</h2>
+      <ul class="rows" data-reveal="stagger">
+        {t.members.map((m) => (
+          <li class="person">
+            {m.image ? (
+              <button class="avatar" type="button" data-photo={m.full} data-name={m.name} data-role={m.role} aria-label={`View photo of ${m.name}`}>
+                <Image src={m.image} alt="" widths={[96, 192]} sizes="4.5rem" />
+              </button>
+            ) : (
+              <span class="avatar" aria-hidden="true">{initials(m.name)}</span>
+            )}
+            <span class="name">{m.name}</span>
+            <span class="muted">{m.role}</span>
+            {m.dept && <span class="muted dept">{m.dept}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+  </div>
+
+  <dialog class="viewer" data-viewer aria-label="Photo">
+    <figure>
+      <img alt="" />
+      <figcaption><span class="name"></span> <span class="muted"></span></figcaption>
+    </figure>
+    <button class="close" type="button" data-close aria-label="Close">✕</button>
+  </dialog>
+</Layout>
+
+<script>
+  import { gsap } from 'gsap';
+  import { MotionPathPlugin } from 'gsap/MotionPathPlugin';
+  gsap.registerPlugin(MotionPathPlugin);
+
+  let flight: gsap.Context | undefined;
+  let resized = 0;
+  const stop = () => { flight?.revert(); removeEventListener('resize', onResize); };
+  const fly = () => {
+    flight?.revert();
+    flight = gsap.context(() => {
+      gsap.to('.plane', {
+        duration: 16, ease: 'none', repeat: -1,
+        motionPath: { path: '.flight-path', align: '.flight-path', alignOrigin: [0.5, 0.5], autoRotate: true },
+      });
+    });
+  };
+  // The route stretches with the page, so the aligned path has to be re-measured after a resize.
+  const onResize = () => { clearTimeout(resized); resized = window.setTimeout(fly, 200); };
+  document.addEventListener('astro:before-swap', stop);
+
+  document.addEventListener('astro:page-load', () => {
+    if (document.querySelector('[data-flight]') && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      fly();
+      addEventListener('resize', onResize);
+    }
+
+    const dialog = document.querySelector<HTMLDialogElement>('[data-viewer]');
+    if (!dialog) return;
+    const img = dialog.querySelector('img')!;
+    const [name, role] = dialog.querySelectorAll('figcaption span');
+    document.querySelectorAll<HTMLButtonElement>('[data-photo]').forEach((b) =>
+      b.addEventListener('click', () => {
+        img.src = b.dataset.photo!;
+        img.alt = `Portrait of ${b.dataset.name}`;
+        name.textContent = b.dataset.name!;
+        role.textContent = b.dataset.role!;
+        dialog.showModal();
+      }),
+    );
+    dialog.querySelector('[data-close]')!.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (e) => e.target === dialog && dialog.close());
+  });
+</script>
+
+<style>
+  /* Zero-height layer: the flight floats over the page while everything scrolls; .board ends before the footer, releasing it. */
+  .sky { position: sticky; top: 0; z-index: 3; pointer-events: none; aspect-ratio: 1024 / 326; }
+  .sky + :global(.intro) { margin-top: calc(-100% * 326 / 1024); }
+  /* Route is drawn at the screenshot's 1024×326 proportions, scaled to full width. */
+  .route, .plane { position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none; }
+  .route { width: 100%; height: auto; overflow: visible; }
+  .flight-path { fill: none; stroke: var(--text); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0 13; opacity: 0.45; }
+  .plane { width: 4.25rem; fill: var(--bg); stroke: var(--text); stroke-width: 1.2; stroke-linejoin: round; }
+  @media (prefers-reduced-motion: reduce) { .route, .plane { display: none; } }
+  .team { padding-block: var(--s-7); }
+  .person { display: grid; grid-template-columns: 4.5rem 1fr; align-items: center; column-gap: var(--s-5); }
+  .person .muted { grid-column: 2; font-size: var(--fs-sm); }
+  .avatar {
+    grid-row: span 3; display: grid; place-items: center; width: 4.5rem; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+    background: var(--accent-soft); color: var(--accent); font-size: var(--fs-md); font-weight: 600;
+    transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .person:hover span.avatar { background: var(--accent); color: #fff; }
+  button.avatar { cursor: zoom-in; }
+  button.avatar:hover { transform: scale(1.06); }
+  .name { font-size: var(--fs-md); }
+  @media (min-width: 48rem) {
+    .person { grid-template-columns: 4.5rem 1.2fr 1fr 1fr; }
+    .person .muted { grid-column: auto; }
+    .avatar { grid-row: auto; }
+  }
+
+  .viewer { margin: auto; padding: 0; border: 0; background: none; width: min(92vw, 34rem); max-width: none; overflow: visible; }
+  .viewer::backdrop { background: rgb(15 15 14 / 0.85); backdrop-filter: blur(6px); }
+  .viewer[open] { animation: pop var(--dur-base) var(--ease-out); }
+  .viewer figure { display: grid; gap: var(--s-4); }
+  .viewer img { width: 100%; max-height: 78svh; object-fit: cover; border-radius: var(--r-md); }
+  .viewer figcaption { color: var(--on-ink); display: flex; gap: var(--s-3); align-items: baseline; flex-wrap: wrap; }
+  .viewer figcaption .muted { color: var(--on-ink-muted); font-size: var(--fs-sm); }
+  .close {
+    position: absolute; top: calc(-1 * var(--s-7)); right: 0; width: 2.5rem; height: 2.5rem; border-radius: 50%;
+    background: var(--on-ink); color: var(--ink);
+  }
+  @keyframes pop { from { opacity: 0; transform: scale(0.96); } }
+</style>

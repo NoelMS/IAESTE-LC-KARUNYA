@@ -1,0 +1,47 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import ProgramList from '../../components/ProgramList.astro';
+import { programs } from '../../data/programs';
+
+const steps = [
+  { title: 'Offers are raised', text: 'Employers in each country create paid internships for foreign students.' },
+  { title: 'Offers are exchanged', text: 'Committees trade offers at the annual IAESTE conference.' },
+  { title: 'Students are nominated', text: 'We select Karunya students on merit and nominate them to employers.' },
+  { title: 'Trainees travel', text: 'Once accepted, we help with visas and arrival. The host committee takes it from there.' },
+];
+---
+
+<Layout title="Programs" description="Outgoing internships, incoming trainees, industry partnerships and more from IAESTE LC Karunya.">
+  <PageIntro
+    label="Programs"
+    title="Real work, in real places, for real pay."
+    lede="Everything we do serves one exchange: Karunya students working abroad, and international students working here."
+  />
+
+  <section class="container" aria-label="All programs">
+    <ProgramList programs={programs} />
+  </section>
+
+  <section class="section container cols-2" aria-labelledby="how">
+    <div class="stack">
+      <p class="label">How it works</p>
+      <h2 id="how" class="h2" data-reveal="lines">From offer to arrival in four steps.</h2>
+    </div>
+    <ol class="steps" data-reveal="stagger">
+      {steps.map((s, i) => (
+        <li>
+          <span class="index">0{i + 1}</span>
+          <h3>{s.title}</h3>
+          <p class="muted">{s.text}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+</Layout>
+
+<style>
+  .steps { display: grid; gap: var(--s-6) var(--s-5); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  .steps li { display: grid; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+  .steps h3 { font-size: var(--fs-md); letter-spacing: -0.015em; margin-top: var(--s-5); }
+</style>

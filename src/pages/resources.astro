@@ -1,0 +1,66 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import { news, guides, faqs } from '../data/news';
+
+const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+---
+
+<Layout title="Resources" description="News, guides and answers for students and employers.">
+  <PageIntro label="Resources" title="News, guides and answers." />
+
+  <section class="container cols-2" aria-labelledby="news">
+    <h2 id="news" class="h2">News</h2>
+    <ul class="rows" data-reveal="stagger">
+      {news.map((n) => (
+        <li>
+          <a class="item" href={n.href}>
+            <span class="index"><time datetime={n.date}>{fmt(n.date)}</time> · {n.category}</span>
+            <span class="title">{n.title} <span class="arrow" aria-hidden="true">→</span></span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="section container cols-2" aria-labelledby="guides">
+    <h2 id="guides" class="h2">Guides</h2>
+    <ul class="rows" data-reveal="stagger">
+      {guides.map((g) => (
+        <li><a class="item" href={g.href} {...g.href.startsWith('http') && { target: '_blank', rel: 'noopener' }}><span class="title">{g.title} <span class="arrow" aria-hidden="true">→</span></span></a></li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="section container cols-2" aria-labelledby="faq">
+    <h2 id="faq" class="h2">Questions</h2>
+    <div class="rows" data-reveal="stagger">
+      {faqs.map((f) => (
+        <details>
+          <summary>{f.q}<span class="plus" aria-hidden="true"></span></summary>
+          <p class="muted">{f.a}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .item { display: grid; gap: var(--s-2); }
+  .title { font-family: var(--font-display); font-size: var(--fs-md); letter-spacing: -0.015em; transition: color var(--dur-fast); }
+  .item:hover .title { color: var(--accent); }
+
+  summary {
+    display: flex; justify-content: space-between; align-items: center; gap: var(--s-4);
+    font-size: var(--fs-md); cursor: pointer; list-style: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  .plus { position: relative; width: 0.875rem; height: 0.875rem; flex: none; }
+  .plus::before, .plus::after { content: ''; position: absolute; inset: 50% 0 auto; height: 1.5px; background: currentColor; transition: transform var(--dur-base) var(--ease-out); }
+  .plus::after { transform: rotate(90deg); }
+  details[open] .plus::after { transform: rotate(0); }
+  details p { max-width: 50ch; padding-top: var(--s-3); }
+  details::details-content { block-size: 0; overflow: clip; transition: block-size var(--dur-base) var(--ease-out), content-visibility var(--dur-base) allow-discrete; }
+  details[open]::details-content { block-size: auto; }
+  details { interpolate-size: allow-keywords; }
+</style>

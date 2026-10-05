@@ -1,0 +1,46 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import Figure from '../../components/Figure.astro';
+import Button from '../../components/Button.astro';
+import { programs, type Program } from '../../data/programs';
+
+export function getStaticPaths() {
+  return programs.map((p, i) => ({ params: { slug: p.slug }, props: { p, next: programs[(i + 1) % programs.length] } }));
+}
+const { p, next } = Astro.props as { p: Program; next: Program };
+---
+
+<Layout title={p.title} description={p.summary}>
+  <PageIntro label={`${p.category} · ${p.year}`} title={p.title} lede={p.summary} />
+
+  <div class="container">
+    <Figure src={p.image} alt={p.imageAlt} ratio="16 / 9" sizes="100vw" eager mask={false} parallax data-hero="media" />
+  </div>
+
+  <section class="section container cols-2">
+    <dl class="rows facts" data-reveal="stagger">
+      {p.facts.map((f) => (
+        <div><dt class="label">{f.label}</dt><dd>{f.value}</dd></div>
+      ))}
+    </dl>
+    <div class="stack body" data-reveal="stagger">
+      {p.body.map((para) => <p>{para}</p>)}
+      <div><Button href="/get-involved">Get involved</Button></div>
+    </div>
+  </section>
+
+  <a class="next container" href={`/programs/${next.slug}`} data-cursor="Next">
+    <span class="label">Next program</span>
+    <span class="display next-title">{next.title} <span class="arrow" aria-hidden="true">→</span></span>
+  </a>
+</Layout>
+
+<style>
+  .facts > div { display: grid; gap: var(--s-2); }
+  .facts dd { font-size: var(--fs-md); }
+  .body { font-size: var(--fs-md); max-width: 40rem; }
+  .next { display: grid; gap: var(--s-4); padding-block: var(--s-8) var(--section); border-top: 1px solid var(--line); }
+  .next-title { font-size: var(--fs-xl); transition: color var(--dur-base) var(--ease-out); }
+  .next:hover .next-title { color: var(--accent); }
+</style>

@@ -1,0 +1,50 @@
+---
+import type { Program } from '../data/programs';
+
+interface Props { programs: Program[] }
+const { programs } = Astro.props;
+---
+
+<ol class="plist">
+  {programs.map((p, i) => (
+    <li>
+      <a href={`/programs/${p.slug}`} class="row">
+        <span class="index">{String(i + 1).padStart(2, '0')}</span>
+        <span class="title">{p.title}</span>
+        <span class="cat muted">{p.category}</span>
+        <span class="year index">{p.year}</span>
+        <span class="arrow" aria-hidden="true">→</span>
+      </a>
+    </li>
+  ))}
+</ol>
+
+<style>
+  .plist { border-top: 1px solid var(--line); }
+  .row {
+    position: relative; isolation: isolate;
+    display: grid; align-items: baseline; gap: var(--s-4);
+    grid-template-columns: 3rem 1fr auto;
+    padding: var(--s-5) var(--s-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .row::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; background: var(--surface);
+    transform: scaleY(0); transform-origin: 50% 100%;
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .title {
+    font-family: var(--font-display); font-size: var(--fs-lg); letter-spacing: -0.03em; line-height: 1.1;
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .cat, .year { display: none; font-size: var(--fs-sm); }
+  .arrow { font-size: var(--fs-md); }
+  .row:hover::before, .row:focus-visible::before { transform: scaleY(1); transform-origin: 50% 0; }
+  .row:hover .title, .row:focus-visible .title { transform: translateX(0.75rem); }
+  .row:hover .arrow { transform: translateX(6px) rotate(-45deg); }
+
+  @media (min-width: 48rem) {
+    .row { grid-template-columns: 4rem 1fr 12rem 4rem 2rem; padding-inline: var(--s-4); }
+    .cat, .year { display: block; }
+  }
+</style>

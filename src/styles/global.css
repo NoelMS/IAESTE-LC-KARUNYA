@@ -1,0 +1,198 @@
+/* ─── Tokens ─────────────────────────────────────────────
+   Breakpoints (CSS vars can't be used in media queries):
+   md = 48rem (768px), lg = 64rem (1024px)
+   Motion tokens are mirrored for GSAP in src/motion/tokens.ts */
+:root {
+  --bg: #f5f4f0;
+  --surface: #ecebe5;
+  --text: #111111;
+  --muted: #62625d;
+  --line: rgb(17 17 17 / 0.14);
+  --accent: #0b4ea2; /* IAESTE blue */
+  --accent-soft: #dfe7f3;
+  --ink: #0f0f0e;
+  --on-ink: #f2f1ec;
+  --on-ink-muted: #a9a8a2;
+  --line-ink: rgb(242 241 236 / 0.16);
+
+  --font-display: 'Inter Tight Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-body: 'Inter Variable', system-ui, sans-serif;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-base: 1rem;
+  --fs-md: clamp(1.0625rem, 1rem + 0.35vw, 1.3125rem);
+  --fs-lg: clamp(1.5rem, 1.15rem + 1.3vw, 2.375rem);
+  --fs-xl: clamp(2.25rem, 1.4rem + 3.4vw, 4.5rem);
+  --fs-2xl: clamp(2.75rem, 1.2rem + 6vw, 7.5rem);
+
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+  --s-8: 5rem;
+  --s-9: 8rem;
+  --gutter: clamp(1.25rem, 7vw, 7rem);
+  --section: clamp(6rem, 12vw, 11rem);
+  --max: 90rem;
+  --measure: 38ch;
+
+  --r-sm: 4px;
+  --r-md: 10px;
+  --r-pill: 999px;
+  --shadow: 0 24px 48px -24px rgb(0 0 0 / 0.35);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.76, 0, 0.24, 1);
+  --dur-fast: 0.2s;
+  --dur-base: 0.45s;
+  --dur-slow: 0.8s;
+
+  --header-h: 5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0.01s;
+    --dur-base: 0.01s;
+    --dur-slow: 0.01s;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01s !important;
+    animation-iteration-count: 1 !important; /* infinite loops at 0.01s would strobe */
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ─── Base ───────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 100%;
+  line-height: 1.55;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+body { min-height: 100svh; overflow-x: clip; }
+img, video, svg { display: block; max-width: 100%; }
+img { height: auto; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+ul, ol { list-style: none; padding: 0; }
+h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 500; line-height: 1.02; letter-spacing: -0.035em; text-wrap: balance; }
+p { text-wrap: pretty; }
+::selection { background: var(--accent); color: #fff; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+[data-theme='dark'] :focus-visible { outline-color: var(--on-ink); }
+
+.skip-link {
+  position: fixed; top: var(--s-3); left: var(--s-3); z-index: 100;
+  padding: var(--s-3) var(--s-4); background: var(--text); color: var(--bg);
+  border-radius: var(--r-pill); transform: translateY(-200%);
+}
+.skip-link:focus-visible { transform: none; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* ─── Layout ─────────────────────────────────────────── */
+.container { width: 100%; max-width: var(--max); margin-inline: auto; padding-inline: var(--gutter); }
+.section { padding-block: var(--section); }
+[data-theme='dark'] { background: var(--ink); color: var(--on-ink); --muted: var(--on-ink-muted); --line: var(--line-ink); }
+
+/* Editorial two-column: heading rail + content */
+.cols-2 { display: grid; gap: var(--s-6) var(--s-8); }
+@media (min-width: 64rem) {
+  .cols-2 { grid-template-columns: 5fr 7fr; }
+  .cols-2 > :first-child { position: sticky; top: calc(3.75rem + var(--s-6)); align-self: start; }
+}
+.stack { display: grid; gap: var(--s-5); align-content: start; }
+
+/* Ruled rows (lists, FAQs, team) */
+.rows { border-top: 1px solid var(--line); }
+.rows > * { padding-block: var(--s-5); border-bottom: 1px solid var(--line); }
+
+/* ─── Type ───────────────────────────────────────────── */
+.label {
+  display: inline-flex; align-items: center; gap: var(--s-2);
+  font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--muted);
+}
+.label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+[data-theme='dark'] .label::before { background: var(--on-ink); }
+.display, .h1, .h2 { font-family: var(--font-display); font-weight: 500; line-height: 1.02; letter-spacing: -0.035em; text-wrap: balance; }
+.display { font-size: var(--fs-2xl); }
+.h1 { font-size: var(--fs-xl); }
+.h2 { font-size: var(--fs-lg); letter-spacing: -0.025em; line-height: 1.1; }
+.lede { font-size: var(--fs-md); line-height: 1.5; max-width: var(--measure); color: var(--muted); }
+.muted { color: var(--muted); }
+.index { font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--muted); }
+
+/* ─── Interactive primitives ─────────────────────────── */
+.btn {
+  --btn-bg: var(--text); --btn-fg: var(--bg);
+  position: relative; display: inline-flex; align-items: center; gap: var(--s-3);
+  min-height: 3rem; padding: 0 var(--s-5); border-radius: var(--r-pill);
+  background: var(--btn-bg); color: var(--btn-fg);
+  font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0.01em;
+  overflow: hidden; isolation: isolate;
+  transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+}
+.btn::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--accent); transform: translateY(101%);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.btn:hover::before { transform: none; }
+.btn:hover { color: #fff; }
+.btn--ghost { --btn-bg: transparent; --btn-fg: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+.btn--light { --btn-bg: var(--on-ink); --btn-fg: var(--ink); }
+.arrow { display: inline-block; transition: transform var(--dur-base) var(--ease-out); }
+a:hover .arrow, button:hover .arrow, a:focus-visible .arrow { transform: translateX(4px); }
+
+.link {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition: background-size var(--dur-base) var(--ease-out);
+  padding-bottom: 2px;
+}
+.link:hover, .link:focus-visible, .link[aria-current='page'] { background-size: 100% 1px; }
+
+/* ─── Media ──────────────────────────────────────────── */
+.media { position: relative; overflow: hidden; background: var(--surface); border-radius: var(--r-sm); }
+.media img { width: 100%; height: 100%; object-fit: cover; }
+[data-theme='dark'] .media { background: #1b1b1a; }
+
+/* ─── Motion states ──────────────────────────────────────
+   `html.motion` is set pre-paint only when motion is allowed and JS runs,
+   so no-JS and reduced-motion users always see final content. */
+html.motion [data-reveal],
+html.motion [data-hero] { opacity: 0; }
+html.motion [data-mask] { clip-path: inset(100% 0 0 0); }
+
+/* ─── Page transitions (View Transitions API) ────────── */
+@keyframes page-out { to { opacity: 0; transform: translateY(-3vh); } }
+@keyframes page-in {
+  from { clip-path: inset(100% 0 0 0); transform: translateY(8vh); }
+  to { clip-path: inset(0 0 0 0); transform: none; }
+}
+/* Animate the viewport-sized root, never a full-height element: capturing <main> costs ~0.5s.
+   [data-astro-transition] exists only during router navigations, so in-page transitions stay quick. */
+.header { view-transition-name: header; }
+html[data-astro-transition]::view-transition-old(root) { animation: page-out 0.35s cubic-bezier(0.76, 0, 0.24, 1) both; }
+html[data-astro-transition]::view-transition-new(root) { animation: page-in 0.6s 0.05s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* Scroll progress: native scroll-driven animation, no JS */
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }

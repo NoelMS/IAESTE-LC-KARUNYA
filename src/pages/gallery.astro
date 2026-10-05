@@ -1,0 +1,326 @@
+---
+import { Image } from 'astro:assets';
+import Layout from '../layouts/Layout.astro';
+import { photos, categories, blurbs } from '../data/gallery';
+
+const reels = categories.map((name, i) => {
+  const items = photos.filter((p) => p.category === name);
+  const years = [...new Set(items.map((p) => p.year))].sort();
+  return { name, items, no: String(i + 1).padStart(2, '0'), years: years.length > 1 ? `${years[0]}–${years.at(-1)}` : years[0] };
+});
+// Card cover and first panel image share widths + sizes, so the morph target is already cached.
+const widths = [640, 1024, 1400];
+const sizes = '(min-width: 64rem) 45vw, 90vw';
+// Each card is cut into vertical slices (clipped copies) so it can bend and ripple in CSS 3D.
+// ponytail: DOM slices, not WebGL. More slices = smoother curve, more DOM; a curve shader is the upgrade path.
+const SLICES = 16;
+---
+
+<Layout title="Gallery" description="Photos from IAESTE LC Karunya exchanges, events and trips." footer={false}>
+  <section class="stage" data-theme="dark" aria-label="Gallery reels">
+    <h1 class="sr-only">Gallery</h1>
+    <div class="floor" aria-hidden="true"></div>
+    <ul class="track" style={`--n:${SLICES}`}>
+      {reels.map((r) => (
+        <li class="card">
+          <button type="button" class="reel-btn" data-open={r.name} aria-label={`Open ${r.name}, ${r.items.length} photos`}>
+            {Array.from({ length: SLICES }, (_, s) => (
+              <span class="slice" style={`--s:${s}`} aria-hidden="true">
+                <span class="strip">
+                  <span class="frame">
+                    <Image src={r.items[0].src} alt="" {widths} {sizes} loading="eager" draggable="false" />
+                  </span>
+                  <span class="code">KARUNYA 400 · {r.no}A</span>
+                  <span class="cap">
+                    <span class="title">{r.name}</span>
+                    <span class="count">{String(r.items.length).padStart(2, '0')} frames</span>
+                  </span>
+                </span>
+              </span>
+            ))}
+          </button>
+        </li>
+      ))}
+    </ul>
+    <p class="corner left">Gallery <span>/ {reels.length} reels</span></p>
+    <p class="corner right">Scroll to roll · Click to open</p>
+  </section>
+
+  {reels.map((r) => (
+    <dialog class="reel" data-reel={r.name} aria-labelledby={`reel-${r.no}`}>
+      <div class="info">
+        <h2 id={`reel-${r.no}`} class="h2">{r.name}</h2>
+        <p class="lede">{blurbs[r.name]}</p>
+        <ul class="tags">
+          <li>{r.items.length} photos</li>
+          <li>{r.years}</li>
+          <li>Reel {r.no}</li>
+        </ul>
+      </div>
+      <div class="shots">
+        {r.items.map((p, i) => (
+          <figure>
+            <Image src={p.src} alt={p.alt} {widths} {sizes} loading={i ? 'lazy' : 'eager'} />
+            <figcaption><span>{p.title}</span><span class="index">{p.place} · {p.year}</span></figcaption>
+          </figure>
+        ))}
+      </div>
+      <button type="button" class="close" data-close aria-label="Close">✕</button>
+    </dialog>
+  ))}
+</Layout>
+
+<script>
+  function init() {
+    const stage = document.querySelector<HTMLElement>('.stage');
+    if (!stage) return;
+    const track = stage.querySelector<HTMLElement>('.track')!;
+    const floor = stage.querySelector<HTMLElement>('.floor')!;
+    const cards = [...stage.querySelectorAll<HTMLElement>('.card')];
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const vt = (fn: () => void) => (!document.startViewTransition || reduce ? (fn(), null) : document.startViewTransition(fn));
+
+    // --- Loop: wheel/drag feed `target`, `cur` eases toward it, every slice sits on a cylinder
+    // and a travelling wave ripples through them in proportion to speed.
+    const slices = cards.map((c) => [...c.querySelectorAll<HTMLElement>('.slice')]);
+    const N = slices[0].length;
+    let target = 0, cur = 0, step = 1, W = 1, amp = 0, t = 0, moved = 0, raf = 0, snap = 0;
+    const measure = () => { W = cards[0].offsetWidth; step = W * 1.1; };
+    const wrapped = (i: number) => { const t = step * cards.length; return ((((i * step - cur + t / 2) % t) + t) % t) - t / 2; };
+    const snapLater = () => { clearTimeout(snap); snap = window.setTimeout(() => (target = Math.round(target / step) * step), 160); };
+
+    const render = () => {
+      cur = reduce ? target : cur + (target - cur) * 0.085;
+      const speed = Math.min(Math.abs(target - cur), 500);
+      const R = innerWidth * (innerWidth < 768 ? 1.8 : 0.85) * (1 - speed / 2200); // flatter on phones so neighbours peek in; bends harder while moving
+      amp += ((reduce ? 0 : speed / 500) - amp) * 0.12;
+      t += 1 / 60;
+      const A = amp * W * 0.05, k = 7 / W; // wave height and wavenumber (~1 ripple per card)
+      track.style.perspective = `${R}px`;
+      track.style.setProperty('--ov', `${1.5 + amp * 8}px`); // slices overlap more while waving so no gaps show
+      cards.forEach((c, i) => {
+        const cx = wrapped(i);
+        c.style.opacity = Math.abs(cx / R) > 1.2 ? '0' : '';
+        slices[i].forEach((sl, s) => {
+          const u = ((s + 0.5) / N - 0.5) * W; // slice centre relative to card centre
+          const phi = (cx + u) / R;
+          const ph = (cx + u) * k - t * 5;
+          const z = R * (1 - Math.cos(phi)) + A * Math.sin(ph);
+          const tilt = phi + Math.atan(A * k * Math.cos(ph)); // follow the wave's slope so slices stay joined
+          sl.style.transform = `translate3d(${R * Math.sin(phi) - u}px, 0, ${z}px) rotateY(${-tilt}rad)`;
+        });
+      });
+      floor.style.backgroundPositionX = `${-cur * 0.35}px`;
+      raf = requestAnimationFrame(render);
+    };
+    measure();
+    render();
+    addEventListener('resize', measure);
+
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      target += d * (e.deltaMode === 1 ? 40 : 1);
+      snapLater();
+    }, { passive: false });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      moved = 0;
+      let lx = e.clientX;
+      stage.classList.add('is-dragging');
+      const move = (e: PointerEvent) => { const dx = e.clientX - lx; lx = e.clientX; moved += Math.abs(dx); target -= dx * 1.6; };
+      const up = () => {
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', up);
+        removeEventListener('pointercancel', up);
+        stage.classList.remove('is-dragging');
+        snapLater();
+      };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', up);
+      addEventListener('pointercancel', up);
+    });
+
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
+      if (e.key === 'ArrowRight') target = Math.round(target / step + 1) * step;
+      if (e.key === 'ArrowLeft') target = Math.round(target / step - 1) * step;
+    };
+    document.addEventListener('keydown', onKey);
+    stage.addEventListener('focusin', (e) => {
+      const i = cards.indexOf((e.target as Element).closest('.card') as HTMLElement);
+      if (i >= 0) target = cur + wrapped(i);
+    });
+
+    // --- Panel photos bow with scroll speed: above the centre they tip one way, below the other,
+    // plus a ripple, so the column flexes like the loop outside.
+    const bend = (dialog: HTMLDialogElement) => {
+      const figs = [...dialog.querySelectorAll<HTMLElement>('.shots figure')];
+      let last = dialog.scrollTop, v = 0, tt = 0;
+      const tick = () => {
+        if (!dialog.open) { figs.forEach((f) => (f.style.transform = '')); return; }
+        const st = dialog.scrollTop;
+        v += (Math.max(-60, Math.min(60, st - last)) - v) * 0.15;
+        last = st;
+        tt += 1 / 60;
+        const h = dialog.clientHeight;
+        figs.forEach((f) => {
+          const r = f.getBoundingClientRect();
+          if (r.bottom < 0 || r.top > h) return;
+          const y = ((r.top + r.height / 2) / h - 0.5) * 2;
+          const rx = v * (0.3 * y + 0.12 * Math.sin(y * 4 - tt * 6));
+          f.style.transform = Math.abs(v) < 0.05 ? '' : `perspective(1200px) rotateX(${rx}deg) scale(${1 - Math.abs(v) * 0.0015})`;
+        });
+        requestAnimationFrame(tick);
+      };
+      tick();
+    };
+
+    // --- Reels: the card photo morphs into the first photo of that category's panel.
+    const open = (name: string, card: HTMLElement) => {
+      const dialog = document.querySelector<HTMLDialogElement>(`dialog[data-reel="${name}"]`)!;
+      const from = card.querySelectorAll('img')[N >> 1]; // middle slice sits closest to the card's true position
+      const to = dialog.querySelector('.shots img') as HTMLImageElement;
+      dialog.scrollTop = 0;
+      from.style.viewTransitionName = 'reel-photo';
+      const t = vt(() => {
+        from.style.viewTransitionName = '';
+        to.style.viewTransitionName = 'reel-photo';
+        dialog.showModal();
+        if (!reduce) bend(dialog);
+      });
+      const clear = () => (to.style.viewTransitionName = from.style.viewTransitionName = '');
+      t ? t.finished.finally(clear) : clear();
+
+      const close = () => {
+        dialog.removeEventListener('cancel', onCancel);
+        const scrolled = dialog.scrollTop > 40; // first photo off-screen: plain fade instead of a morph
+        if (!scrolled) to.style.viewTransitionName = 'reel-photo';
+        const t = vt(() => {
+          to.style.viewTransitionName = '';
+          dialog.close();
+          if (!scrolled) from.style.viewTransitionName = 'reel-photo';
+          card.querySelector('button')!.focus({ preventScroll: true });
+        });
+        t ? t.finished.finally(clear) : clear();
+      };
+      const onCancel = (e: Event) => { e.preventDefault(); close(); };
+      dialog.addEventListener('cancel', onCancel);
+      dialog.querySelector<HTMLElement>('[data-close]')!.onclick = close;
+      dialog.onclick = (e) => {
+        const r = dialog.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
+      };
+    };
+
+    cards.forEach((c) => {
+      const btn = c.querySelector<HTMLButtonElement>('[data-open]')!;
+      btn.addEventListener('click', (e) => { if (e.detail === 0 || moved < 6) open(btn.dataset.open!, c); });
+    });
+
+    document.addEventListener('astro:before-swap', () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(snap);
+      removeEventListener('resize', measure);
+      document.removeEventListener('keydown', onKey);
+    }, { once: true });
+  }
+
+  document.addEventListener('astro:page-load', init);
+</script>
+
+<style>
+  :global(html:has(.stage)) { overflow: hidden; }
+
+  .stage {
+    position: relative; height: 100svh; overflow: clip; touch-action: none; user-select: none; cursor: grab;
+    background: radial-gradient(90% 60% at 50% 45%, #1c1c1a, var(--ink) 70%);
+  }
+  .stage.is-dragging { cursor: grabbing; }
+
+  .floor {
+    position: absolute; left: -50%; right: -50%; bottom: -5%; height: 145%;
+    transform: perspective(900px) rotateX(50deg); transform-origin: 50% 100%;
+    background-image: linear-gradient(rgb(255 255 255 / 0.16) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.16) 1px, transparent 1px);
+    background-size: 110px 110px;
+    mask-image: linear-gradient(to top, #000 35%, transparent 80%);
+  }
+
+  .track { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .card {
+    --w: min(40vw, 44rem);
+    position: absolute; left: 50%; top: 46%; width: var(--w); margin: calc(var(--w) * -0.36) 0 0 calc(var(--w) / -2);
+    transform-style: preserve-3d;
+  }
+  .reel-btn { position: relative; display: block; width: 100%; transform-style: preserve-3d; border-radius: 12px; }
+  /* Slice s shows only its 1/n column of a full copy; --ov overlap (set per frame) covers seams. */
+  .slice {
+    position: absolute; inset: 0; display: block; will-change: transform; backface-visibility: hidden;
+    clip-path: inset(0 calc(100% - (var(--s) + 1) * 100% / var(--n) - var(--ov, 1.5px)) 0 calc(var(--s) * 100% / var(--n) - var(--ov, 1.5px)));
+    transform-origin: calc((var(--s) + 0.5) * 100% / var(--n)) 50%;
+  }
+  .slice:first-child { position: relative; }
+
+  /* Film frame: sprocket rows top and bottom, edge code in film-stock orange. */
+  .strip {
+    position: relative; display: block; width: 100%; padding: 2.1rem 0.9rem; border-radius: 12px;
+    background: #121210; color: var(--on-ink); text-align: left;
+    box-shadow: 0 50px 90px -40px #000, inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  }
+  .strip::before, .strip::after {
+    content: ''; position: absolute; left: 0.9rem; right: 0.9rem; height: 0.8rem; top: 0.65rem; opacity: 0.85;
+    background: repeating-linear-gradient(90deg, transparent 0 0.55rem, #e8e5da 0.55rem 1.35rem, transparent 1.35rem 1.9rem);
+    border-radius: 2px;
+  }
+  .strip::after { top: auto; bottom: 0.65rem; }
+  .frame { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 3px; background: #262522; }
+  .frame img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; transition: transform var(--dur-slow) var(--ease-out); }
+  .reel-btn:hover .frame img, .reel-btn:focus-visible .frame img { transform: scale(1.04); }
+  .code { position: absolute; top: 2.35rem; right: 1.35rem; font: 600 0.625rem/1 ui-monospace, monospace; letter-spacing: 0.12em; color: #f39a32; }
+  .cap {
+    position: absolute; left: 1.9rem; right: 1.9rem; bottom: 3.1rem;
+    display: flex; justify-content: space-between; align-items: end; gap: var(--s-3);
+  }
+  .title { font-family: var(--font-display); font-size: clamp(1.5rem, 1rem + 2vw, 3rem); letter-spacing: -0.03em; line-height: 1; text-shadow: 0 2px 20px rgb(0 0 0 / 0.5); }
+  .count { font-size: var(--fs-xs); letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
+  .frame::after { content: ''; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, rgb(0 0 0 / 0.55)); }
+
+  .corner { position: absolute; bottom: var(--s-6); font-size: var(--fs-xs); letter-spacing: 0.12em; text-transform: uppercase; color: var(--on-ink); }
+  .corner span { opacity: 0.5; }
+  .left { left: var(--gutter); }
+  .right { right: var(--gutter); opacity: 0.6; }
+
+  /* Reel panel */
+  .reel {
+    width: auto; height: auto; max-width: none; max-height: none; inset: 1.5rem; margin: 0; padding: 0; border: 0;
+    border-radius: 1.25rem; background: var(--bg); color: var(--text); overflow-y: auto; overscroll-behavior: contain;
+  }
+  .reel::backdrop { background: rgb(15 15 14 / 0.7); backdrop-filter: blur(8px); }
+  .reel[open] { display: grid; grid-template-columns: 5fr 7fr; gap: var(--s-7); }
+  .info { position: sticky; top: 0; align-self: start; display: grid; gap: var(--s-4); padding: clamp(1.5rem, 4vw, 3.5rem); }
+  .tags { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+  .tags li { padding: 0.35rem 0.8rem; border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+  .shots { display: grid; gap: var(--s-7); padding: clamp(1.5rem, 4vw, 3.5rem) clamp(1.5rem, 5vw, 5rem) clamp(1.5rem, 4vw, 3.5rem) 0; }
+  .shots img { width: 100%; height: auto; border-radius: var(--r-sm); }
+  .shots figcaption { display: flex; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-3); font-size: var(--fs-sm); }
+  .close {
+    position: fixed; top: calc(1.5rem + var(--s-5)); right: calc(1.5rem + var(--s-5)); z-index: 1;
+    display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%;
+    background: var(--text); color: var(--bg); transition: transform var(--dur-base) var(--ease-out);
+  }
+  .close:hover { transform: rotate(90deg); }
+
+  @media (max-width: 47.99rem) {
+    .card { --w: 72vw; }
+    .reel { inset: 0.75rem; }
+    .reel[open] { grid-template-columns: 1fr; gap: 0; }
+    .info { position: static; padding-right: 4.5rem; }
+    .shots { padding: 0 1.25rem 1.5rem; }
+    .close { top: calc(0.75rem + var(--s-4)); right: calc(0.75rem + var(--s-4)); }
+    .right { display: none; }
+  }
+
+  :global(::view-transition-group(reel-photo)) { animation-duration: 0.7s; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+  :global(::view-transition-old(reel-photo)), :global(::view-transition-new(reel-photo)) { height: 100%; object-fit: cover; }
+</style>

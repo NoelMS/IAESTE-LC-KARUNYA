@@ -1,0 +1,113 @@
+import type { ImageMetadata } from 'astro';
+import lab from '../assets/work-lab.jpg';
+import host from '../assets/work-host.jpg';
+import culture from '../assets/work-culture.jpg';
+import site from '../assets/work-site.jpg';
+import campus from '../assets/campus.jpg';
+
+export type Program = {
+  slug: string;
+  title: string;
+  year: string;
+  category: string;
+  summary: string;
+  image: ImageMetadata;
+  imageAlt: string;
+  facts: { label: string; value: string }[];
+  body: string[];
+};
+
+// Order here is the order shown on the site.
+export const programs: Program[] = [
+  {
+    slug: 'outgoing-internships',
+    title: 'Outgoing Internships',
+    year: '2026',
+    category: 'Exchange',
+    summary: 'Paid technical internships abroad for Karunya students, in industry, research labs and universities.',
+    image: lab,
+    imageAlt: 'An intern working at an optics bench in a European research laboratory.',
+    facts: [
+      { label: 'Duration', value: '6 weeks – 12 months' },
+      { label: 'Open to', value: 'Engineering, science & architecture students' },
+      { label: 'Applications', value: 'Opens each October' },
+    ],
+    body: [
+      'Every year IAESTE members around the world exchange internship offers. Each offer is a real, paid position created by an employer who wants to host a foreign trainee.',
+      'We help Karunya students find the offers that match their field, prepare their applications, and support them through nomination, visas and arrival.',
+      'Trainees receive a stipend that covers living costs in the host country, so the experience is decided by merit rather than means.',
+    ],
+  },
+  {
+    slug: 'incoming-trainees',
+    title: 'Incoming Trainees',
+    year: '2026',
+    category: 'Hosting',
+    summary: 'We welcome international students to Coimbatore and support them from arrival to departure.',
+    image: host,
+    imageAlt: 'Two Karunya students welcoming an international trainee at the airport.',
+    facts: [
+      { label: 'Host city', value: 'Coimbatore, Tamil Nadu' },
+      { label: 'Support', value: 'Pickup, housing, onboarding' },
+      { label: 'Season', value: 'Year-round, peak May – August' },
+    ],
+    body: [
+      'An exchange only works in both directions. For every offer our partners create, a student from another country gets to live and work in South India.',
+      'Committee members meet trainees at the airport, arrange accommodation, and stay their first point of contact throughout the internship.',
+    ],
+  },
+  {
+    slug: 'industry-partnerships',
+    title: 'Industry Partnerships',
+    year: '2025',
+    category: 'Partnerships',
+    summary: 'We work with companies and labs in the region to create internships for international students.',
+    image: site,
+    imageAlt: 'A trainee and a senior engineer reviewing drawings on a construction site.',
+    facts: [
+      { label: 'Partners', value: 'Industry, research, academia' },
+      { label: 'Cost to host', value: 'Trainee stipend only' },
+      { label: 'Commitment', value: 'From 6 weeks' },
+    ],
+    body: [
+      'Hosting a trainee gives an organization motivated, pre-screened talent and a direct line to a global network of universities.',
+      'We handle the selection, paperwork and logistics. Partners define the role and supervise the work.',
+    ],
+  },
+  {
+    slug: 'cultural-programme',
+    title: 'Cultural Programme',
+    year: '2025',
+    category: 'Community',
+    summary: 'Weekend trips, shared meals and city nights that make a work placement feel like home.',
+    image: culture,
+    imageAlt: 'International and Indian students sharing a meal on banana leaves at night.',
+    facts: [
+      { label: 'Format', value: 'Weekly events & trips' },
+      { label: 'Open to', value: 'Trainees and members' },
+      { label: 'Highlights', value: 'Ooty, Pongal, local cuisine' },
+    ],
+    body: [
+      'The internship is the reason trainees come. The people are the reason they remember it.',
+      'Our cultural programme pairs every trainee with local members and fills weekends with trips to the Nilgiris, festivals and meals across the city.',
+    ],
+  },
+  {
+    slug: 'career-readiness',
+    title: 'Career Readiness',
+    year: '2025',
+    category: 'Education',
+    summary: 'Workshops on CVs, interviews and working across cultures, open to every Karunya student.',
+    image: campus,
+    imageAlt: 'Students walking along a tree-lined campus path beneath misty hills.',
+    facts: [
+      { label: 'Format', value: 'Workshops & mentoring' },
+      { label: 'Open to', value: 'All Karunya students' },
+      { label: 'Frequency', value: 'Monthly during term' },
+    ],
+    body: [
+      'Many students are ready for an international internship long before they believe they are. Our workshops close that gap.',
+      'Alumni who have completed exchanges run sessions on applications, technical interviews and adapting to a new workplace.',
+    ],
+  },
+];

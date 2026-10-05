@@ -1,0 +1,37 @@
+---
+import '@fontsource-variable/jost';
+interface Props { words?: string[] }
+const { words = ['Work.', 'Experience.', 'Discover.'] } = Astro.props;
+const line = words.join(' ');
+---
+
+<section class="marquee" aria-label={line}>
+  <div class="track" aria-hidden="true">
+    {[0, 1].map(() => (
+      <p class="run">{[0, 1].map(() => words.map((w) => <span>{w}</span>))}</p>
+    ))}
+  </div>
+</section>
+
+<style>
+  .marquee {
+    --tagline: #254b5f;
+    overflow: hidden;
+    padding-block: clamp(1.5rem, 3vw, 2.5rem);
+    border-block: 1px solid var(--line);
+    color: var(--tagline);
+  }
+  .track { display: flex; width: max-content; animation: marquee 38s linear infinite; }
+  .marquee:hover .track { animation-play-state: paused; }
+  .run { display: flex; flex: none; }
+  .run span {
+    padding-right: 0.55em;
+    font-family: 'Jost Variable', var(--font-display);
+    font-weight: 450; font-size: clamp(2.25rem, 1.2rem + 4.5vw, 5.5rem);
+    line-height: 1; letter-spacing: 0.01em; text-transform: uppercase; white-space: nowrap;
+  }
+  @keyframes marquee { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .track { animation: none; }
+  }
+</style>

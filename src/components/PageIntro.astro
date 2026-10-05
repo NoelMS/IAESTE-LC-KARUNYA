@@ -1,0 +1,19 @@
+---
+interface Props { label: string; title: string; lede?: string }
+const { label, title, lede } = Astro.props;
+---
+
+<section class="intro container">
+  <p class="label" data-hero="meta">{label}</p>
+  <h1 class="h1" data-hero="title" set:html={title} />
+  {lede && <p class="lede" data-hero="text">{lede}</p>}
+  <slot />
+</section>
+
+<style>
+  .intro {
+    display: grid; gap: var(--s-5); align-content: end;
+    min-height: 62svh; padding-top: calc(var(--header-h) + var(--s-8)); padding-bottom: var(--s-8);
+  }
+  h1 { max-width: 16ch; }
+</style>

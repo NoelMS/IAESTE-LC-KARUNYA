@@ -1,0 +1,96 @@
+---
+import '@fontsource-variable/inter';
+import '@fontsource-variable/inter-tight';
+import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { site } from '../data/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  intro?: boolean;
+  footer?: boolean;
+}
+const { title, description = site.description, intro = false, footer = true } = Astro.props;
+const pageTitle = title ? `${title} — ${site.name}` : `${site.name} — Engineering careers across borders`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<html lang="en" data-intro={intro ? '' : undefined}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:image" content={new URL('/logo.png', Astro.site)} />
+    {intro && <link rel="preload" as="image" href="/logo-mark.png" />}
+    <meta name="theme-color" content="#f5f4f0" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <script is:inline>
+      // Pre-paint: hide animatable content only when motion is allowed. Failsafe reveals it if JS never boots.
+      (() => {
+        const h = document.documentElement;
+        if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+        h.classList.add('motion');
+        if (h.hasAttribute('data-intro') && !sessionStorage.getItem('introSeen')) h.classList.add('intro');
+        setTimeout(() => window.__motion || h.classList.remove('motion', 'intro'), 4000);
+      })();
+    </script>
+    <ClientRouter />
+  </head>
+  <body>
+    {intro && (
+      <div id="intro" aria-hidden="true">
+        <div class="intro-logo" data-intro-mark>
+          <img src="/logo-mark.png" alt="" width="326" height="296" data-intro-emblem />
+          <img src="/logo-word.png" alt="" width="326" height="144" data-intro-word />
+        </div>
+      </div>
+    )}
+    <a class="skip-link" href="#main">Skip to content</a>
+    <Header />
+    <main id="main">
+      <slot />
+      {footer && <Footer />}
+    </main>
+    <div id="cursor" aria-hidden="true"><span></span></div>
+    <script>
+      import '../motion/index.ts';
+    </script>
+  </body>
+</html>
+
+<style>
+  #intro {
+    position: fixed; inset: 0; z-index: 95; display: none; place-items: center;
+    background: var(--ink);
+  }
+  :global(html.intro) #intro { display: grid; }
+  .intro-logo { display: grid; justify-items: center; gap: clamp(0.75rem, 2vw, 1.25rem); width: clamp(9rem, 22vw, 13rem); }
+  .intro-logo img { width: 100%; height: auto; }
+  .intro-logo img:first-child { opacity: 0; }
+  .intro-logo img:last-child { width: 88%; clip-path: inset(0 0 100% 0); }
+
+  #cursor {
+    position: fixed; top: 0; left: 0; z-index: 90; pointer-events: none;
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    #cursor { display: block; }
+  }
+  #cursor span {
+    display: grid; place-items: center;
+    width: 5.5rem; height: 5.5rem; margin: -2.75rem 0 0 -2.75rem;
+    border-radius: 50%; background: var(--accent); color: #fff;
+    font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase;
+    transform: scale(0); transition: transform var(--dur-base) var(--ease-out);
+  }
+  #cursor.is-on span { transform: scale(1); }
+</style>

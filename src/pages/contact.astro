@@ -1,0 +1,94 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import { site } from '../data/site';
+
+const topics = ['Internship abroad', 'Hosting a trainee', 'Industry partnership', 'Joining the committee', 'Media & press', 'Something else'];
+const directions = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(site.address)}`;
+---
+
+<Layout title="Contact" description="Get in touch with IAESTE LC Karunya: email, campus address, socials and a contact form.">
+  <PageIntro label="Contact" title="Let's talk about <br />your next move." lede="Questions about internships, hosting a trainee or partnering with us. We reply within two working days." />
+
+  <section class="container cols-2 split" aria-label="Contact details and form">
+    <div class="stack details" data-reveal="stagger">
+      <div>
+        <p class="label">Email</p>
+        <a class="link email" href={`mailto:${site.email}`}>{site.email}</a>
+      </div>
+      <div>
+        <p class="label">Visit</p>
+        <address class="muted">{site.address}</address>
+        <a class="link" href={directions} target="_blank" rel="noopener">Get directions ↗</a>
+      </div>
+      <div>
+        <p class="label">Office hours</p>
+        <p class="muted">Monday to Friday, 9:00–17:00 IST</p>
+      </div>
+      <div>
+        <p class="label">Follow</p>
+        <ul class="socials">
+          {site.socials.map((s) => <li><a class="link" href={s.href} target="_blank" rel="noopener">{s.label} ↗</a></li>)}
+        </ul>
+      </div>
+    </div>
+
+    <form class="form" action={`mailto:${site.email}`} method="post" enctype="text/plain" data-contact data-reveal>
+      <div class="row">
+        <label class="field"><span>Name</span><input name="name" autocomplete="name" required /></label>
+        <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required /></label>
+      </div>
+      <label class="field">
+        <span>Topic</span>
+        <select name="topic" required>
+          {topics.map((t) => <option>{t}</option>)}
+        </select>
+      </label>
+      <label class="field"><span>Message</span><textarea name="message" rows="6" required></textarea></label>
+      <div class="send">
+        <button class="btn" type="submit" data-magnetic>Send message <span class="arrow" aria-hidden="true">→</span></button>
+        <p class="muted note">Opens your email app with the message ready to send.</p>
+      </div>
+    </form>
+  </section>
+</Layout>
+
+<script>
+  import { site } from '../data/site';
+
+  // ponytail: mailto handoff, no backend. Swap for a form service (Formspree, Web3Forms) when the committee wants an inbox.
+  document.addEventListener('astro:page-load', () => {
+    const form = document.querySelector<HTMLFormElement>('[data-contact]');
+    form?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const d = new FormData(form);
+      const subject = `${d.get('topic')} — ${d.get('name')}`;
+      const body = `${d.get('message')}\n\n${d.get('name')}\n${d.get('email')}`;
+      location.href = `mailto:${site.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    });
+  });
+</script>
+
+<style>
+  .split { padding-bottom: var(--s-8); }
+  .details > div { display: grid; gap: var(--s-3); justify-items: start; }
+  .email { font-family: var(--font-display); font-size: var(--fs-lg); letter-spacing: -0.02em; }
+  address { font-style: normal; max-width: 30ch; }
+  .socials { display: grid; gap: var(--s-2); }
+
+  .form { display: grid; gap: var(--s-5); }
+  .row { display: grid; gap: var(--s-5); }
+  @media (min-width: 48rem) { .row { grid-template-columns: 1fr 1fr; } }
+  .field { display: grid; gap: var(--s-2); }
+  .field span { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .field :is(input, select, textarea) {
+    width: 100%; font: inherit; color: inherit; background: transparent;
+    border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+    padding: var(--s-3) 0; transition: border-color var(--dur-base) var(--ease-out);
+  }
+  .field textarea { resize: vertical; min-height: 9rem; }
+  .field :is(input, select, textarea):focus { outline: none; border-bottom-color: var(--accent); }
+  .field :is(input, select, textarea):focus-visible { box-shadow: 0 1px 0 var(--accent); }
+  .send { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-5); margin-top: var(--s-3); }
+  .note { font-size: var(--fs-sm); }
+</style>

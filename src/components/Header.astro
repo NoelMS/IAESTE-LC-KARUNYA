@@ -1,0 +1,177 @@
+---
+import { nav, cta, site } from '../data/site';
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const current = (href: string) => (path === href || path.startsWith(href + '/') ? 'page' : undefined);
+---
+
+<header class="header" data-header data-tone="light">
+  <div class="bar container">
+    <a href="/" class="brand" aria-label={`${site.name}, home`}>
+      <span class="logo-mark" aria-hidden="true"></span>
+      <span class="word"><b>IAESTE</b> {site.short}</span>
+    </a>
+
+    <nav class="nav" aria-label="Primary">
+      <ul>
+        {nav.map((l) => <li><a class="link" href={l.href} aria-current={current(l.href)}>{l.label}</a></li>)}
+      </ul>
+    </nav>
+
+    <a class="btn cta" href={cta.href} aria-current={current(cta.href)} data-magnetic>
+      {cta.label} <span class="arrow" aria-hidden="true">→</span>
+    </a>
+
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu" data-menu-btn>
+      <span class="menu-label">Menu</span>
+      <span class="burger" aria-hidden="true"><i></i><i></i></span>
+    </button>
+  </div>
+
+  <div id="menu" class="menu" data-theme="dark" inert>
+    <nav class="container" aria-label="Mobile">
+      <ul>
+        {[...nav, cta].map((l, i) => (
+          <li style={`--i:${i}`}><a href={l.href} aria-current={current(l.href)}><span class="index">0{i + 1}</span>{l.label}</a></li>
+        ))}
+      </ul>
+      <p class="muted menu-foot">{site.email}</p>
+    </nav>
+  </div>
+</header>
+
+<script>
+  let off: (() => void) | undefined;
+
+  function init() {
+    const header = document.querySelector<HTMLElement>('[data-header]')!;
+    const btn = header.querySelector<HTMLButtonElement>('[data-menu-btn]')!;
+    const menu = header.querySelector<HTMLElement>('#menu')!;
+    const main = document.getElementById('main')!;
+    let ticking = false;
+
+    // Tone follows whatever is under the header, including clipped/animated media.
+    const update = () => {
+      ticking = false;
+      header.classList.toggle('is-compact', scrollY > 24);
+      const y = header.offsetHeight / 2;
+      const under = document.elementsFromPoint(innerWidth / 2, y).find((n) => !header.contains(n) && n.id !== 'cursor');
+      header.dataset.tone = under?.closest('[data-theme="dark"]') ? 'dark' : 'light';
+    };
+    let settle = 0;
+    const onScroll = () => {
+      if (!ticking) { ticking = true; requestAnimationFrame(update); }
+      clearTimeout(settle);
+      settle = setTimeout(update, 700); // scrubbed scenes lag the scroll position
+    };
+
+    const setOpen = (open: boolean) => {
+      header.classList.toggle('menu-open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      btn.querySelector('.menu-label')!.textContent = open ? 'Close' : 'Menu';
+      menu.inert = !open;
+      main.inert = open;
+      document.body.style.overflow = open ? 'hidden' : '';
+      if (open) menu.querySelector('a')?.focus();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && header.classList.contains('menu-open')) { setOpen(false); btn.focus(); }
+    };
+    const onBtn = () => setOpen(!header.classList.contains('menu-open'));
+
+    addEventListener('scroll', onScroll, { passive: true });
+    addEventListener('resize', onScroll, { passive: true });
+    addEventListener('keydown', onKey);
+    btn.addEventListener('click', onBtn);
+    update();
+    setTimeout(update, 1600); // after intro / hero settle
+
+    off = () => {
+      removeEventListener('scroll', onScroll);
+      removeEventListener('resize', onScroll);
+      removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    };
+  }
+
+  document.addEventListener('astro:page-load', init);
+  document.addEventListener('astro:before-swap', () => off?.());
+</script>
+
+<style>
+  .header {
+    --fg: var(--text);
+    --glass: rgb(245 244 240 / 0.82);
+    position: fixed; inset: 0 0 auto; z-index: 50;
+    color: var(--fg);
+    transition: color var(--dur-base) var(--ease-out);
+  }
+  .header[data-tone='dark'] { --fg: var(--on-ink); --glass: rgb(15 15 14 / 0.72); }
+  .header.menu-open { --fg: var(--on-ink); }
+
+  .bar {
+    position: relative; z-index: 2;
+    display: flex; align-items: center; gap: var(--s-6);
+    height: var(--header-h);
+    transition: height var(--dur-base) var(--ease-out);
+  }
+  .bar::before {
+    content: ''; position: absolute; inset: 0; z-index: -1;
+    background: var(--glass); backdrop-filter: blur(14px) saturate(1.4);
+    opacity: 0; transition: opacity var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out);
+    max-width: none; left: 50%; width: 100vw; transform: translateX(-50%);
+  }
+  .bar::after {
+    content: ''; position: absolute; left: 50%; bottom: 0; width: 100vw; height: 2px; margin-left: -50vw;
+    background: var(--accent); transform-origin: 0 50%; transform: scaleX(0);
+    animation: grow linear both; animation-timeline: scroll(root);
+  }
+  .is-compact .bar { height: 3.75rem; }
+  .is-compact .bar::before { opacity: 1; }
+  .menu-open .bar::before { opacity: 0; }
+
+  .brand { display: inline-flex; align-items: center; gap: var(--s-3); margin-right: auto; font-size: var(--fs-sm); letter-spacing: -0.01em; }
+  .brand b { font-weight: 650; letter-spacing: 0.02em; }
+  /* White PNG used as a mask so the emblem always takes the header's text colour. */
+  .logo-mark {
+    width: 2.5rem; aspect-ratio: 326 / 296;
+    background: currentColor;
+    mask: url('/logo-mark.png') center / contain no-repeat;
+    transition: transform var(--dur-slow) var(--ease-out), width var(--dur-base) var(--ease-out);
+  }
+  .is-compact .logo-mark { width: 2.125rem; }
+  .brand:hover .logo-mark { transform: rotate(-8deg) scale(1.05); }
+
+  .nav ul { display: flex; gap: var(--s-6); font-size: var(--fs-sm); }
+  .cta { min-height: 2.5rem; padding-inline: var(--s-4); --btn-bg: var(--fg); --btn-fg: var(--bg); transition: background-color var(--dur-base) var(--ease-out); }
+  .header[data-tone='dark'] .cta { --btn-fg: var(--ink); }
+
+  .menu-btn { display: none; align-items: center; gap: var(--s-3); min-height: 2.75rem; font-size: var(--fs-sm); }
+  .burger { display: grid; gap: 5px; width: 1.25rem; }
+  .burger i { display: block; height: 1.5px; background: currentColor; transition: transform var(--dur-base) var(--ease-out); }
+  .menu-open .burger i:first-child { transform: translateY(3.25px) rotate(45deg); }
+  .menu-open .burger i:last-child { transform: translateY(-3.25px) rotate(-45deg); }
+
+  .menu {
+    position: fixed; inset: 0; z-index: 1;
+    padding-top: calc(var(--header-h) + var(--s-6));
+    visibility: hidden; clip-path: inset(0 0 100% 0);
+    transition: clip-path var(--dur-slow) var(--ease-in-out), visibility 0s var(--dur-slow);
+  }
+  .menu-open .menu { visibility: visible; clip-path: inset(0); transition: clip-path var(--dur-slow) var(--ease-in-out); }
+  .menu ul { display: grid; }
+  .menu li { border-bottom: 1px solid var(--line); overflow: hidden; }
+  .menu a {
+    display: flex; align-items: baseline; gap: var(--s-4); padding-block: var(--s-4);
+    font-family: var(--font-display); font-size: clamp(2rem, 9vw, 3rem); letter-spacing: -0.03em; line-height: 1.1;
+    transform: translateY(100%);
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  .menu-open .menu a { transform: none; transition-delay: calc(0.15s + var(--i) * 0.05s); }
+  .menu a[aria-current='page'] { color: var(--muted); }
+  .menu-foot { margin-top: var(--s-6); font-size: var(--fs-sm); }
+
+  @media (max-width: 63.99rem) {
+    .nav, .cta { display: none; }
+    .menu-btn { display: inline-flex; }
+  }
+</style>

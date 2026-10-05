@@ -1,0 +1,19 @@
+---
+interface Props {
+  href: string;
+  variant?: 'solid' | 'ghost' | 'light';
+  class?: string;
+}
+const { href, variant = 'solid', class: cls } = Astro.props;
+const external = href.startsWith('http');
+---
+
+<a
+  href={href}
+  class:list={['btn', variant !== 'solid' && `btn--${variant}`, cls]}
+  data-magnetic
+  {...external && { target: '_blank', rel: 'noopener' }}
+>
+  <slot />
+  <span class="arrow" aria-hidden="true">→</span>
+</a>
