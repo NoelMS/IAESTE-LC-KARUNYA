@@ -4,6 +4,7 @@ import culture from '../assets/work-culture.jpg';
 import site from '../assets/work-site.jpg';
 import campus from '../assets/campus.jpg';
 import outgoingCard from '../assets/outgoingCard.jpeg';
+import outgoingPage from '../assets/ogpage/WhatsApp Image 2026-10-06 at 11.06.24.jpeg';
 
 export type Program = {
   slug: string;
@@ -13,6 +14,9 @@ export type Program = {
   summary: string;
   image: ImageMetadata;
   imageAlt: string;
+  // Detail-page hero; falls back to `image`.
+  pageImage?: ImageMetadata;
+  pageImageAlt?: string;
   facts: { label: string; value: string }[];
   body: string[];
 };
@@ -27,6 +31,8 @@ export const programs: Program[] = [
     summary: 'Paid technical internships abroad for Karunya students, in industry, research labs and universities.',
     image: outgoingCard,
     imageAlt: 'A Karunya trainee sitting by a lake on her host university campus abroad.',
+    pageImage: outgoingPage,
+    pageImageAlt: 'Karunya trainees with students and hosts at a university event in Vietnam.',
     facts: [
       { label: 'Duration', value: '6 weeks – 12 months' },
       { label: 'Open to', value: 'Engineering, science & architecture students' },
