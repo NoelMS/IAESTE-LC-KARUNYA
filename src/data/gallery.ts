@@ -9,6 +9,9 @@ import conference from '../assets/gallery/gallery-conference.jpg';
 import ooty from '../assets/gallery/gallery-ooty.jpg';
 import workshop from '../assets/gallery/gallery-workshop.jpg';
 import factory from '../assets/gallery/gallery-factory.jpg';
+import og1 from '../assets/og-gallery/og1.jpeg';
+import og2 from '../assets/og-gallery/og2.jpeg';
+import og3 from '../assets/og-gallery/og3.jpeg';
 
 // To add a photo: drop it in src/assets/gallery/, import it above, add an entry below.
 // PLACEHOLDER images — replace with real IAESTE LC Karunya photos.
@@ -36,4 +39,8 @@ export const photos: Photo[] = [
   { src: site, alt: 'A trainee and an engineer reviewing drawings on site.', title: 'Bridge construction', place: 'Norway', year: '2025', category: 'Outgoing' },
   { src: campus, alt: 'Students walking along a campus path beneath misty hills.', title: 'Home base', place: 'Karunya campus', year: '2026', category: 'Incoming' },
   { src: hero, alt: 'A student with a backpack on a European street at dawn.', title: 'First morning abroad', place: 'Budapest', year: '2025', category: 'Outgoing' },
+  // Real photos come after the placeholders so the Outgoing film cover (first photo) stays unchanged. Place/year to confirm.
+  { src: og1, alt: 'A Karunya trainee smiling among host students around a classroom table.', title: 'Classroom exchange', place: 'Vietnam', year: '2025', category: 'Outgoing' },
+  { src: og2, alt: 'Two students photographing a table of traditional sweets at a cultural session.', title: 'Tasting session', place: 'Vietnam', year: '2025', category: 'Outgoing' },
+  { src: og3, alt: 'A Karunya trainee practising Chinese calligraphy with host students.', title: 'Calligraphy workshop', place: 'Vietnam', year: '2025', category: 'Outgoing' },
 ];

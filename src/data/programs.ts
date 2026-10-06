@@ -1,9 +1,9 @@
 import type { ImageMetadata } from 'astro';
-import lab from '../assets/work-lab.jpg';
 import host from '../assets/work-host.jpg';
 import culture from '../assets/work-culture.jpg';
 import site from '../assets/work-site.jpg';
 import campus from '../assets/campus.jpg';
+import outgoingCard from '../assets/outgoingCard.jpeg';
 
 export type Program = {
   slug: string;
@@ -25,8 +25,8 @@ export const programs: Program[] = [
     year: '2026',
     category: 'Exchange',
     summary: 'Paid technical internships abroad for Karunya students, in industry, research labs and universities.',
-    image: lab,
-    imageAlt: 'An intern working at an optics bench in a European research laboratory.',
+    image: outgoingCard,
+    imageAlt: 'A Karunya trainee sitting by a lake on her host university campus abroad.',
     facts: [
       { label: 'Duration', value: '6 weeks – 12 months' },
       { label: 'Open to', value: 'Engineering, science & architecture students' },
