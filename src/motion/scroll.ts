@@ -37,9 +37,9 @@ export function splitStory(motion: boolean) {
     media.forEach((m, i) => {
       ScrollTrigger.create({ trigger: m, start: 'top 55%', end: 'bottom 55%', onToggle: (s) => s.isActive && activate(i) });
       const img = m.querySelector('img');
-      if (img && motion) gsap.fromTo(img, { scale: 1.14 }, { scale: 1, ease: 'none', scrollTrigger: { trigger: m, start: 'top bottom', end: 'center center', scrub: true } });
+      if (img && motion) gsap.fromTo(img, { scale: 1.14 }, { scale: 1, ease: 'none', scrollTrigger: { trigger: m, start: 'top bottom', end: 'center center', scrub: 1.2 } });
     });
 
-    if (bar && motion) gsap.fromTo(bar, { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: { trigger: sec, start: 'top center', end: 'bottom center', scrub: true } });
+    if (bar && motion) gsap.fromTo(bar, { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: { trigger: sec, start: 'top center', end: 'bottom center', scrub: 1.2 } });
   });
 }
