@@ -1,0 +1,32 @@
+import type { APIRoute } from 'astro';
+import { db, type Application, type Offer } from '../../../lib/db';
+
+// Applicant list for one offer as a CSV that opens directly in Excel. Admin-only via middleware.
+export const prerender = false;
+
+// Quote every cell; a leading = + - @ would make Excel run a student-typed value as a formula.
+const cell = (v: string | number) => {
+  const s = String(v);
+  return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+};
+
+export const GET: APIRoute = async ({ url }) => {
+  const id = url.searchParams.get('offer') ?? '';
+  const offer = await db().prepare('SELECT * FROM offers WHERE id = ?').bind(id).first<Offer>();
+  if (!offer) return new Response('Not found', { status: 404 });
+  const { results } = await db().prepare('SELECT * FROM applications WHERE offer_id = ? ORDER BY selected DESC, created_at').bind(id).all<Application>();
+
+  const ist = (t: string) => new Date(Date.parse(t) + 5.5 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  const rows = [
+    ['Offer number', 'Country', 'Employer', 'Field', 'Name', 'Register number', 'Email', 'Proof of work links', 'Applied on (IST)', 'Selected'],
+    ...results.map((a) => [offer.offer_number, offer.country, offer.company, offer.field, a.name, a.register_number, a.email, a.links.split('\n').join(' '), ist(a.created_at), a.selected ? 'Yes' : 'No']),
+  ];
+  const csv = '\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n'); // BOM so Excel reads UTF-8 names correctly
+
+  return new Response(csv, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="IAESTE-${offer.offer_number.replace(/[^\w-]/g, '')}-applicants.csv"`,
+    },
+  });
+};

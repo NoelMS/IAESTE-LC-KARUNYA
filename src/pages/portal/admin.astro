@@ -1,0 +1,323 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import { db, files, fmtBytes, fmtDate, isUnique, storageCap, storageUsed, todayIST, weeks, type Application, type Offer } from '../../lib/db';
+
+const messages: Record<string, string> = {
+  released: 'Offer released. It is now live on the Offers page.',
+  removed: 'Offer removed from the Offers page. Its applications are kept below.',
+  restored: 'Offer is back on the Offers page.',
+  selected: 'Selection updated.',
+  deleted: 'Offer, its applications and their documents were deleted. Storage has been freed.',
+};
+const errors: string[] = [];
+const values: Record<string, string> = {};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const get = (k: string, max = 100) => String(form.get(k) ?? '').trim().slice(0, max);
+
+  if (form.get('intent') === 'toggle') {
+    const open = form.get('open') === '1';
+    await db().prepare('UPDATE offers SET is_open = ? WHERE id = ?').bind(open ? 1 : 0, get('id', 36)).run();
+    return Astro.redirect(`/portal/admin?msg=${open ? 'restored' : 'removed'}`);
+  }
+
+  if (form.get('intent') === 'select') {
+    const app = await db().prepare('SELECT offer_id FROM applications WHERE id = ?').bind(get('id', 36)).first<{ offer_id: string }>();
+    await db().prepare('UPDATE applications SET selected = ? WHERE id = ?').bind(form.get('selected') === '1' ? 1 : 0, get('id', 36)).run();
+    return Astro.redirect(`/portal/admin?msg=selected&open=${app?.offer_id ?? ''}#offer-${app?.offer_id ?? ''}`);
+  }
+
+  if (form.get('intent') === 'delete') {
+    const id = get('id', 36);
+    const offer = await db().prepare('SELECT pdf_key FROM offers WHERE id = ?').bind(id).first<{ pdf_key: string | null }>();
+    const { results } = await db().prepare('SELECT factsheet_key, pul_key, marksheet_key FROM applications WHERE offer_id = ?').bind(id).all<Pick<Application, 'factsheet_key' | 'pul_key' | 'marksheet_key'>>();
+    const keys = [offer?.pdf_key, ...results.flatMap((a) => [a.factsheet_key, a.pul_key, a.marksheet_key])].filter((k): k is string => !!k);
+    // Files first: if this fails part-way, the rows remain and Delete can simply be clicked again.
+    await Promise.all(keys.map((k) => files().delete(k)));
+    await db().batch([
+      db().prepare('DELETE FROM applications WHERE offer_id = ?').bind(id),
+      db().prepare('DELETE FROM offers WHERE id = ?').bind(id),
+    ]);
+    return Astro.redirect('/portal/admin?msg=deleted');
+  }
+
+  if (form.get('intent') === 'release') {
+    for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline']) values[k] = get(k);
+    values.description = get('description', 2000);
+    values.offer_number = values.offer_number.toUpperCase();
+    const min = Number(values.min_weeks), max = Number(values.max_weeks);
+
+    for (const [k, label] of [['offer_number', 'Offer number'], ['country', 'Country'], ['field', 'Field'], ['company', 'Employer']])
+      if (!values[k]) errors.push(`${label} is required.`);
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max > 104 || min > max)
+      errors.push('Duration must be whole weeks between 1 and 104, with the minimum not above the maximum.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(values.deadline) || values.deadline < todayIST()) errors.push('Deadline must be today or later.');
+
+    const file = form.get('pdf');
+    const pdf = file instanceof File && file.size > 0 ? file : null;
+    let bytes: Uint8Array | null = null;
+    if (pdf) {
+      bytes = new Uint8Array(await pdf.arrayBuffer());
+      if (pdf.size > 5 * 1024 * 1024) errors.push('The offer PDF must be under 5 MB.');
+      else if (String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') errors.push('The offer document must be a PDF.');
+      else if ((await storageUsed()) + pdf.size > storageCap) errors.push('File storage is full. Export and delete finished offers to free space, or release this offer without a PDF.');
+    }
+
+    if (!errors.length) {
+      const id = crypto.randomUUID();
+      const key = pdf ? `offers/${id}.pdf` : null;
+      try {
+        await db().prepare(
+          'INSERT INTO offers (id, offer_number, country, field, company, min_weeks, max_weeks, deadline, description, pdf_key, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ).bind(id, values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.description, key, pdf?.size ?? 0).run();
+        if (key && bytes) await files().put(key, bytes, { metadata: { type: 'application/pdf' } });
+        return Astro.redirect('/portal/admin?msg=released');
+      } catch (e) {
+        if (isUnique(e)) errors.push(`Offer ${values.offer_number} already exists.`);
+        else {
+          console.error(e);
+          await db().prepare('DELETE FROM offers WHERE id = ?').bind(id).run();
+          errors.push('Could not release the offer. Please try again.');
+        }
+      }
+    }
+  }
+}
+
+let offers: Offer[] = [], apps: Application[] = [], used = 0, failed = false;
+try {
+  [{ results: offers }, { results: apps }, used] = await Promise.all([
+    db().prepare('SELECT * FROM offers ORDER BY created_at DESC').all<Offer>(),
+    db().prepare('SELECT * FROM applications ORDER BY created_at').all<Application>(),
+    storageUsed(),
+  ]);
+} catch (e) {
+  console.error(e);
+  failed = true;
+}
+const byOffer = Map.groupBy(apps, (a) => a.offer_id);
+
+const today = todayIST();
+const status = (o: Offer) => (!o.is_open ? 'Removed' : o.deadline < today ? 'Deadline passed' : 'Live');
+const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
+const openId = Astro.url.searchParams.get('open');
+
+// What the browser needs to build an offer's ZIP: each applicant's id and which documents (with file type) exist.
+const zipJob = (o: Offer, list: Application[]) =>
+  JSON.stringify({
+    offer: o.id,
+    number: o.offer_number,
+    apps: list.map((a) => ({
+      id: a.id,
+      reg: a.register_number,
+      name: a.name,
+      docs: Object.fromEntries(
+        (['factsheet', 'pul', 'marksheet'] as const).flatMap((d) => {
+          const key = a[`${d}_key`];
+          return key ? [[d, key.split('.').pop()]] : [];
+        }),
+      ),
+    })),
+  });
+---
+
+<Layout title="Admin portfolio" footer={false}>
+  <PageIntro label="Portfolio" title="Admin <br />workspace." lede="Release offers, review each applicant's documents, mark who is selected, then download the Excel sheet and delete the offer to free space.">
+    <div class="nav"><a class="link muted" href="/portal">← Portal</a><a class="link muted" href="/portal/logout">Sign out</a></div>
+  </PageIntro>
+
+  <section class="container stack section-tight">
+    {msg && <p class="notice notice--ok" role="status">{msg}</p>}
+    {failed && <p class="notice notice--error" role="alert">Couldn't load offers from the database. Please try again shortly.</p>}
+
+    <details class="panel" open={errors.length > 0 || offers.length === 0}>
+      <summary class="h2">Release a new offer</summary>
+      <form class="form" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="intent" value="release" />
+        {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
+        <div class="row">
+          <label class="field"><span>Offer number</span><input name="offer_number" required maxlength="40" placeholder="DE-2026-1234" value={values.offer_number} /></label>
+          <label class="field"><span>Country</span><input name="country" required maxlength="100" placeholder="Germany" value={values.country} /></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>Employer / company</span><input name="company" required maxlength="100" value={values.company} /></label>
+          <label class="field"><span>Field of study</span><input name="field" required maxlength="100" placeholder="Mechanical Engineering" value={values.field} /></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>Min duration (weeks)</span><input name="min_weeks" type="number" min="1" max="104" required value={values.min_weeks} /></label>
+          <label class="field"><span>Max duration (weeks)</span><input name="max_weeks" type="number" min="1" max="104" required value={values.max_weeks} /></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>Application deadline</span><input name="deadline" type="date" min={today} required value={values.deadline} /></label>
+          <label class="field"><span>Offer PDF (optional, max 5 MB)</span><input name="pdf" type="file" accept=".pdf,application/pdf" /></label>
+        </div>
+        <label class="field"><span>Short description</span><textarea name="description" maxlength="2000" rows="4">{values.description}</textarea></label>
+        <div class="send"><button class="btn" type="submit">Release offer <span class="arrow" aria-hidden="true">→</span></button></div>
+      </form>
+    </details>
+
+    <p class="label">Offers</p>
+    <p class="muted note">File storage: {fmtBytes(used)} of {fmtBytes(storageCap)} used. Uploads pause automatically at the limit, so the free plan is never exceeded. Export and delete finished offers to free space.</p>
+    {offers.length === 0 && <p class="muted">No offers yet.</p>}
+    <ul class="rows">
+      {offers.map((o) => {
+        const list = byOffer.get(o.id) ?? [];
+        const picked = list.filter((a) => a.selected).length;
+        return (
+          <li id={`offer-${o.id}`}>
+            <details open={openId === o.id}>
+              <summary class="offer">
+                <span class="index">{o.offer_number}</span>
+                <span><strong>{o.country}</strong> <span class="muted">· {o.company} · {o.field}</span></span>
+                <span class={`tag tag--${status(o) === 'Live' ? 'live' : 'off'}`}>{status(o)}</span>
+                <span class="muted">{list.length} applicant{list.length === 1 ? '' : 's'}{picked > 0 && ` · ${picked} selected`}</span>
+              </summary>
+              <div class="body stack">
+                <p class="muted">{weeks(o)} · Apply by {fmtDate(o.deadline)}</p>
+                <div class="actions">
+                  <form method="post">
+                    <input type="hidden" name="intent" value="toggle" />
+                    <input type="hidden" name="id" value={o.id} />
+                    <input type="hidden" name="open" value={o.is_open ? '0' : '1'} />
+                    <button class={`btn ${o.is_open ? 'btn--ghost' : ''}`} type="submit">{o.is_open ? 'Remove from Offers page' : 'Put back on Offers page'}</button>
+                  </form>
+                  <a class="link" href={`/offers/${o.id}`} target="_blank" rel="noopener">Public page ↗</a>
+                  {o.pdf_key && <a class="link" href={`/offers/${o.id}/pdf`} target="_blank" rel="noopener">Offer PDF ↗</a>}
+                  {list.length > 0 && (
+                    <>
+                      <button
+                        class="btn"
+                        type="button"
+                        data-zip={zipJob(o, list)}
+                      >Download all (ZIP) <span class="arrow" aria-hidden="true">↓</span></button>
+                      <a class="link" href={`/portal/admin/export?offer=${o.id}`}>Excel sheet only ↓</a>
+                    </>
+                  )}
+                </div>
+                {list.length === 0 ? <p class="muted">No applications yet.</p> : (
+                  <div class="table-wrap">
+                    <table>
+                      <thead><tr><th>Name</th><th>Register no.</th><th>Email</th><th>Submitted</th><th>Documents</th><th>Proof of work</th><th>Selection</th></tr></thead>
+                      <tbody>
+                        {list.map((a) => (
+                          <tr class={a.selected ? 'picked' : ''}>
+                            <td>{a.name}</td>
+                            <td>{a.register_number}</td>
+                            <td><a class="link" href={`mailto:${a.email}`}>{a.email}</a></td>
+                            <td>{fmtDate(a.created_at.slice(0, 10))}</td>
+                            <td class="docs">
+                              <a class="link" href={`/portal/admin/file?id=${a.id}&doc=factsheet`}>Factsheet ↓</a>
+                              <a class="link" href={`/portal/admin/file?id=${a.id}&doc=pul`}>PUL ↓</a>
+                              {a.marksheet_key && <a class="link" href={`/portal/admin/file?id=${a.id}&doc=marksheet`}>Marksheet ↓</a>}
+                            </td>
+                            <td class="proof">
+                              {a.links ? a.links.split('\n').map((l) => (
+                                <a class="link" href={l} target="_blank" rel="noopener noreferrer nofollow">{new URL(l).hostname.replace(/^www\./, '')} ↗</a>
+                              )) : <span class="muted">—</span>}
+                            </td>
+                            <td>
+                              <form method="post">
+                                <input type="hidden" name="intent" value="select" />
+                                <input type="hidden" name="id" value={a.id} />
+                                <input type="hidden" name="selected" value={a.selected ? '0' : '1'} />
+                                <button class="pick" type="submit">{a.selected ? '✓ Selected · undo' : 'Select'}</button>
+                              </form>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <form method="post" class="danger" onsubmit="return confirm('Delete this offer, all its applications and their documents? This cannot be undone. Use Download all (ZIP) first to keep a copy.')">
+                  <input type="hidden" name="intent" value="delete" />
+                  <input type="hidden" name="id" value={o.id} />
+                  <button class="btn btn--ghost" type="submit">Delete offer and its applications</button>
+                  <span class="muted note">{list.length > 0 ? 'Use Download all (ZIP) first to keep the Excel sheet and every document. ' : ''}This frees the storage.</span>
+                </form>
+              </div>
+            </details>
+          </li>
+        );
+      })}
+    </ul>
+  </section>
+</Layout>
+
+<script>
+  // The ZIP is built in the admin's browser: the free Workers plan has too little CPU to zip on the server.
+  import { zipSync } from 'fflate';
+
+  type Job = { offer: string; number: string; apps: { id: string; reg: string; name: string; docs: Record<string, string> }[] };
+  const label = { factsheet: 'Factsheet', pul: 'PUL', marksheet: 'Marksheet' } as Record<string, string>;
+  const safe = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+  async function get(url: string) {
+    const res = await fetch(url);
+    if (!res.ok || res.redirected) throw new Error(url);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  document.addEventListener('astro:page-load', () => {
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-zip]')) {
+      btn.addEventListener('click', async () => {
+        const job: Job = JSON.parse(btn.dataset.zip!);
+        const text = btn.firstChild!;
+        const original = text.textContent;
+        const tasks = job.apps.flatMap((a) => Object.entries(a.docs).map(([doc, ext]) => ({ a, doc, ext })));
+        const name = `IAESTE-${safe(job.number).replace(/\s/g, '-')}`;
+        let done = 0;
+        btn.disabled = true;
+        try {
+          const files: Record<string, Uint8Array> = { [`${name}-applicants.csv`]: await get(`/portal/admin/export?offer=${job.offer}`) };
+          // A few downloads at a time keeps the browser responsive on large offers.
+          for (let i = 0; i < tasks.length; i += 4) {
+            await Promise.all(tasks.slice(i, i + 4).map(async ({ a, doc, ext }) => {
+              files[`${safe(`${a.reg} - ${a.name}`)}/${label[doc]}.${ext}`] = await get(`/portal/admin/file?id=${a.id}&doc=${doc}`);
+              text.textContent = `Preparing ${++done}/${tasks.length}… `;
+            }));
+          }
+          const zip = zipSync(files, { level: 0 }); // documents are already compressed
+          const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([zip], { type: 'application/zip' })), download: `${name}.zip` });
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+        } catch (e) {
+          console.error(e);
+          alert('Some files could not be downloaded. Check your connection, reload the page (you may need to sign in again) and try once more.');
+        } finally {
+          text.textContent = original;
+          btn.disabled = false;
+        }
+      });
+    }
+  });
+</script>
+
+<style>
+  .nav { display: flex; gap: var(--s-5); }
+  .section-tight { padding-bottom: var(--section); }
+  .panel { padding: var(--s-5); border-radius: var(--r-sm); background: var(--surface); }
+  .panel summary { cursor: pointer; }
+  .panel .form { margin-top: var(--s-5); }
+  summary { list-style-position: outside; }
+  .offer { display: grid; gap: var(--s-2) var(--s-5); align-items: center; cursor: pointer; }
+  @media (min-width: 48rem) { .offer { grid-template-columns: 10rem 1fr auto 8rem; } }
+  .tag { font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; padding: 0.3em 0.8em; border-radius: var(--r-pill); justify-self: start; }
+  .tag--live { background: #2e7d4f1f; color: #2e7d4f; }
+  .tag--off { background: var(--surface); color: var(--muted); }
+  .body { padding-top: var(--s-5); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-5); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th { text-align: left; font-weight: 500; color: var(--muted); }
+  th, td { padding: var(--s-3) var(--s-4) var(--s-3) 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .docs, .proof { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
+  .pick { font: inherit; font-size: var(--fs-sm); color: var(--accent); cursor: pointer; }
+  .picked td { background: #2e7d4f14; }
+  .picked .pick { color: #2e7d4f; }
+  .danger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); padding-top: var(--s-4); border-top: 1px dashed var(--line); }
+  .danger .btn { --btn-fg: #a8321f; }
+</style>

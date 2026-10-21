@@ -5,3 +5,6 @@ dist/
 .env
 graphify-out/
 .cursor/
+.vercel/
+.wrangler/
+.dev.vars

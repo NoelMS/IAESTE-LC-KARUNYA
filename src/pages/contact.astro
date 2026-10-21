@@ -75,20 +75,4 @@ const directions = `https://www.google.com/maps/dir/?api=1&destination=${encodeU
   .email { font-family: var(--font-display); font-size: var(--fs-lg); letter-spacing: -0.02em; }
   address { font-style: normal; max-width: 30ch; }
   .socials { display: grid; gap: var(--s-2); }
-
-  .form { display: grid; gap: var(--s-5); }
-  .row { display: grid; gap: var(--s-5); }
-  @media (min-width: 48rem) { .row { grid-template-columns: 1fr 1fr; } }
-  .field { display: grid; gap: var(--s-2); }
-  .field span { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
-  .field :is(input, select, textarea) {
-    width: 100%; font: inherit; color: inherit; background: transparent;
-    border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
-    padding: var(--s-3) 0; transition: border-color var(--dur-base) var(--ease-out);
-  }
-  .field textarea { resize: vertical; min-height: 9rem; }
-  .field :is(input, select, textarea):focus { outline: none; border-bottom-color: var(--accent); }
-  .field :is(input, select, textarea):focus-visible { box-shadow: 0 1px 0 var(--accent); }
-  .send { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-5); margin-top: var(--s-3); }
-  .note { font-size: var(--fs-sm); }
 </style>

@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "iaeste-lc-karunya",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Offers, applications and rate-limit counters. Tables come from migrations/: `npm run db:remote`.
+  "d1_databases": [{ "binding": "DB", "database_name": "iaeste-lc-karunya", "database_id": "cacceec6-580a-4372-ba74-7744df8035f4", "migrations_dir": "migrations" }],
+  // Uploaded documents. KV is on the free Workers plan with no billing: 1 GB stored, 1,000 writes a day.
+  "kv_namespaces": [{ "binding": "FILES", "id": "6c15ed5f088d40f0bc5896d314b08bfb" }]
+}

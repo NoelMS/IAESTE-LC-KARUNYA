@@ -1,0 +1,19 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import { portfolios, type Portfolio } from '../../lib/auth';
+
+const { portfolio } = Astro.params;
+if (!portfolios.includes(portfolio as Portfolio)) return new Response('Not found', { status: 404 });
+const titles = { outgoing: 'Outgoing', hr: 'HR', admin: 'Admin' } as const;
+const title = titles[portfolio as Portfolio];
+---
+
+<Layout title={`${title} portfolio`} footer={false}>
+  <PageIntro label="Portfolio" title={`${title} <br />workspace.`} lede="Private to this portfolio's head. Content goes here." />
+  <section class="container stack">
+    <a class="link muted" href="/portal">← Portal</a>
+    <a class="link muted" href="/portal/logout">Sign out</a>
+  </section>
+</Layout>

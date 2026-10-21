@@ -57,7 +57,7 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
       const under = document.elementsFromPoint(innerWidth / 2, y).find((n) => !header.contains(n) && n.id !== 'cursor');
       header.dataset.tone = under?.closest('[data-theme="dark"]') ? 'dark' : 'light';
     };
-    let settle = 0;
+    let settle: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
       if (!ticking) { ticking = true; requestAnimationFrame(update); }
       clearTimeout(settle);

@@ -1,0 +1,18 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import { canAccess, portfolios } from '../../lib/auth';
+
+const mine = portfolios.filter((p) => canAccess(Astro.locals.role, p));
+// A single-portfolio head goes straight to their page.
+if (mine.length === 1) return Astro.redirect(`/portal/${mine[0]}`);
+---
+
+<Layout title="Portal" footer={false}>
+  <PageIntro label="Committee" title="Portfolio <br />portal." lede="Choose a portfolio." />
+  <section class="container stack">
+    {mine.map((p) => <a class="link" href={`/portal/${p}`}>{p === 'hr' ? 'HR' : p[0].toUpperCase() + p.slice(1)} →</a>)}
+    <a class="link muted" href="/portal/logout">Sign out</a>
+  </section>
+</Layout>

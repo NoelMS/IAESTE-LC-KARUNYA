@@ -1,0 +1,36 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import { cookieName, makeToken, maxAge, roleForPassword } from '../../lib/auth';
+import { loginLimit } from '../../lib/limit';
+
+let error = '';
+if (Astro.request.method === 'POST') {
+  const ip = Astro.clientAddress;
+  if (await loginLimit.blocked(ip)) {
+    error = 'Too many attempts. Try again in 15 minutes.';
+    Astro.response.status = 429;
+  } else {
+    const pw = String((await Astro.request.formData()).get('password') ?? '');
+    const role = roleForPassword(pw);
+    await (role ? loginLimit.clear(ip) : loginLimit.hit(ip));
+    if (role) {
+      Astro.cookies.set(cookieName, makeToken(role), { httpOnly: true, secure: import.meta.env.PROD, sameSite: 'lax', path: '/', maxAge });
+      return Astro.redirect(role === 'super' ? '/portal' : `/portal/${role}`);
+    }
+    error = 'Incorrect password.';
+  }
+}
+---
+
+<Layout title="Committee login" footer={false}>
+  <PageIntro label="Committee" title="Portfolio <br />sign in." lede="For portfolio heads only. Your password opens your portfolio's pages." />
+  <section class="container">
+    <form class="form" method="post" style="max-width:28rem">
+      <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required /></label>
+      {error && <p role="alert">{error}</p>}
+      <div class="send"><button class="btn" type="submit">Sign in <span class="arrow" aria-hidden="true">→</span></button></div>
+    </form>
+  </section>
+</Layout>
