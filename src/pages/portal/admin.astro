@@ -2,21 +2,103 @@
 export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
+import PortalNav from '../../components/PortalNav.astro';
+import OfferFields from '../../components/OfferFields.astro';
+import { domain, roles, type Member, type Role } from '../../lib/auth';
 import { db, files, fmtBytes, fmtDate, isUnique, storageCap, storageUsed, todayIST, weeks, type Application, type Offer } from '../../lib/db';
+import { readMembers, validEmail } from '../../lib/members';
+
+const me = Astro.locals.member!;
+const isSuper = me.role === 'super';
+const memberErrors: string[] = [];
+let memberNotice = '';
 
 const messages: Record<string, string> = {
+  'member-added': 'Member added. They can now sign in with Google.',
+  'member-updated': 'Role updated.',
+  'member-removed': 'Member removed. They can no longer sign in.',
   released: 'Offer released. It is now live on the Offers page.',
   removed: 'Offer removed from the Offers page. Its applications are kept below.',
   restored: 'Offer is back on the Offers page.',
   selected: 'Selection updated.',
   deleted: 'Offer, its applications and their documents were deleted. Storage has been freed.',
+  edited: 'Offer updated. The changes are live on the Offers page.',
 };
 const errors: string[] = [];
+const editErrors: string[] = [];
+let editId = '';
 const values: Record<string, string> = {};
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const get = (k: string, max = 100) => String(form.get(k) ?? '').trim().slice(0, max);
+
+  // ---------- members ----------
+  // Only a super account may grant, change or remove the super role, and nobody can lock themselves out.
+  const touchesSuper = async (email: string, role?: string) =>
+    role === 'super' || (await db().prepare('SELECT role FROM members WHERE email = ?').bind(email).first<{ role: Role }>())?.role === 'super';
+
+  // Adds people as plain members only; roles are changed in the members table.
+  if (form.get('intent') === 'member-add') {
+    const email = get('email', 200).toLowerCase(), name = get('name'), reg = get('reg', 15).toUpperCase();
+    if (!validEmail(email)) memberErrors.push(`Enter a @${domain} email address.`);
+    if (!name) memberErrors.push('Enter the member’s name.');
+    if (!memberErrors.length && !isSuper && (await touchesSuper(email))) memberErrors.push('Only a super account can edit super members.');
+    if (!memberErrors.length) {
+      // An existing member keeps their role; only name and register number are refreshed.
+      await db().prepare(
+        `INSERT INTO members (email, name, register_number, role) VALUES (?, ?, ?, 'member')
+         ON CONFLICT (email) DO UPDATE SET name = excluded.name,
+           register_number = CASE WHEN excluded.register_number <> '' THEN excluded.register_number ELSE members.register_number END`,
+      ).bind(email, name, reg).run();
+      return Astro.redirect('/portal/admin?msg=member-added#members');
+    }
+  }
+
+  if (form.get('intent') === 'member-role' || form.get('intent') === 'member-remove') {
+    const email = get('email', 200).toLowerCase(), role = get('role', 10) as Role;
+    const removing = form.get('intent') === 'member-remove';
+    if (email === me.email) memberErrors.push("You can't change or remove your own account. Ask another admin.");
+    else if (!removing && !roles.includes(role)) memberErrors.push('Choose a valid role.');
+    else if (!isSuper && (await touchesSuper(email, removing ? undefined : role))) memberErrors.push('Only a super account can change or remove super members.');
+    else {
+      await (removing
+        ? db().prepare('DELETE FROM members WHERE email = ?').bind(email)
+        : db().prepare('UPDATE members SET role = ? WHERE email = ?').bind(role, email)
+      ).run();
+      return Astro.redirect(`/portal/admin?msg=${removing ? 'member-removed' : 'member-updated'}#members`);
+    }
+  }
+
+  if (form.get('intent') === 'member-import') {
+    const file = form.get('csv');
+    if (!(file instanceof File) || file.size === 0) memberErrors.push('Choose a CSV file.');
+    else if (file.size > 1024 * 1024) memberErrors.push('The file must be under 1 MB.');
+    else {
+      const { rows, errors: rowErrors } = readMembers(await file.text());
+      const { results: supers } = await db().prepare("SELECT email FROM members WHERE role = 'super'").all<{ email: string }>();
+      const superSet = new Set(supers.map((s) => s.email));
+      // Non-super admins can't create super members or edit existing ones; your own row is never changed.
+      const allowed = rows.filter((r) => r.email !== me.email && (isSuper || (r.role !== 'super' && !superSet.has(r.email))));
+      const skipped = rows.length - allowed.length;
+      // One statement per group for the whole sheet (D1's free plan allows 50 queries per request).
+      // A blank Role cell keeps an existing member's role; new members default to 'member'.
+      const upsert = (setRole: boolean) =>
+        `INSERT INTO members (email, name, register_number, role)
+         SELECT j.value ->> 'email', j.value ->> 'name', j.value ->> 'reg', COALESCE(j.value ->> 'role', 'member') FROM json_each(?) AS j WHERE true
+         ON CONFLICT (email) DO UPDATE SET
+           name = excluded.name,
+           register_number = CASE WHEN excluded.register_number <> '' THEN excluded.register_number ELSE members.register_number END
+           ${setRole ? ', role = excluded.role' : ''}`;
+      const withRole = allowed.filter((r) => r.role), withoutRole = allowed.filter((r) => !r.role);
+      await db().batch([
+        ...(withRole.length ? [db().prepare(upsert(true)).bind(JSON.stringify(withRole))] : []),
+        ...(withoutRole.length ? [db().prepare(upsert(false)).bind(JSON.stringify(withoutRole))] : []),
+      ]);
+      memberNotice = `Imported ${allowed.length} member${allowed.length === 1 ? '' : 's'}.${skipped ? ` Skipped ${skipped} (your own account or super members).` : ''}`;
+      memberErrors.push(...rowErrors.slice(0, 20), ...(rowErrors.length > 20 ? [`…and ${rowErrors.length - 20} more rows with problems.`] : []));
+    }
+  }
 
   if (form.get('intent') === 'toggle') {
     const open = form.get('open') === '1';
@@ -44,27 +126,62 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect('/portal/admin?msg=deleted');
   }
 
-  if (form.get('intent') === 'release') {
+  // Shared by release and edit: reads the offer fields and optional PDF, collecting problems into `list`.
+  // `freedBytes` is storage the edit will release (the PDF being replaced or removed).
+  const readOffer = async (list: string[], { requireFuture, freedBytes = 0 }: { requireFuture: boolean; freedBytes?: number }) => {
     for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline']) values[k] = get(k);
     values.description = get('description', 2000);
     values.offer_number = values.offer_number.toUpperCase();
     const min = Number(values.min_weeks), max = Number(values.max_weeks);
 
     for (const [k, label] of [['offer_number', 'Offer number'], ['country', 'Country'], ['field', 'Field'], ['company', 'Employer']])
-      if (!values[k]) errors.push(`${label} is required.`);
+      if (!values[k]) list.push(`${label} is required.`);
     if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max > 104 || min > max)
-      errors.push('Duration must be whole weeks between 1 and 104, with the minimum not above the maximum.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(values.deadline) || values.deadline < todayIST()) errors.push('Deadline must be today or later.');
+      list.push('Duration must be whole weeks between 1 and 104, with the minimum not above the maximum.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(values.deadline)) list.push('Enter a valid deadline.');
+    else if (requireFuture && values.deadline < todayIST()) list.push('Deadline must be today or later.');
 
     const file = form.get('pdf');
     const pdf = file instanceof File && file.size > 0 ? file : null;
     let bytes: Uint8Array | null = null;
     if (pdf) {
       bytes = new Uint8Array(await pdf.arrayBuffer());
-      if (pdf.size > 5 * 1024 * 1024) errors.push('The offer PDF must be under 5 MB.');
-      else if (String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') errors.push('The offer document must be a PDF.');
-      else if ((await storageUsed()) + pdf.size > storageCap) errors.push('File storage is full. Export and delete finished offers to free space, or release this offer without a PDF.');
+      if (pdf.size > 5 * 1024 * 1024) list.push('The offer PDF must be under 5 MB.');
+      else if (String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') list.push('The offer document must be a PDF.');
+      else if ((await storageUsed()) - freedBytes + pdf.size > storageCap) list.push('File storage is full. Export and delete finished offers to free space, or keep the offer without a PDF.');
     }
+    return { min, max, pdf, bytes };
+  };
+
+  if (form.get('intent') === 'edit') {
+    editId = get('id', 36);
+    const old = await db().prepare('SELECT pdf_key, bytes FROM offers WHERE id = ?').bind(editId).first<{ pdf_key: string | null; bytes: number }>();
+    if (!old) return Astro.redirect('/portal/admin');
+    const removePdf = form.get('remove_pdf') === '1';
+    const { min, max, pdf, bytes } = await readOffer(editErrors, { requireFuture: false, freedBytes: old.pdf_key ? old.bytes : 0 });
+    if (!editErrors.length) {
+      // New PDF overwrites the offer's file key; "remove" drops it. Upload first so the row never points at a missing file.
+      const key = pdf ? `offers/${editId}.pdf` : removePdf ? null : old.pdf_key;
+      if (pdf && bytes) await files().put(key!, bytes, { metadata: { type: 'application/pdf' } });
+      try {
+        await db().prepare(
+          'UPDATE offers SET offer_number = ?, country = ?, field = ?, company = ?, min_weeks = ?, max_weeks = ?, deadline = ?, description = ?, pdf_key = ?, bytes = ? WHERE id = ?',
+        ).bind(values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.description, key, pdf ? pdf.size : key ? old.bytes : 0, editId).run();
+        if (old.pdf_key && !key) await files().delete(old.pdf_key);
+        return Astro.redirect(`/portal/admin?msg=edited&open=${editId}#offer-${editId}`);
+      } catch (e) {
+        if (pdf && !old.pdf_key) await files().delete(key!); // don't leave an orphaned upload
+        if (isUnique(e)) editErrors.push(`Offer ${values.offer_number} already exists.`);
+        else {
+          console.error(e);
+          editErrors.push('Could not save the changes. Please try again.');
+        }
+      }
+    }
+  }
+
+  if (form.get('intent') === 'release') {
+    const { min, max, pdf, bytes } = await readOffer(errors, { requireFuture: true });
 
     if (!errors.length) {
       const id = crypto.randomUUID();
@@ -87,11 +204,12 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-let offers: Offer[] = [], apps: Application[] = [], used = 0, failed = false;
+let offers: Offer[] = [], apps: Application[] = [], members: Member[] = [], used = 0, failed = false;
 try {
-  [{ results: offers }, { results: apps }, used] = await Promise.all([
+  [{ results: offers }, { results: apps }, { results: members }, used] = await Promise.all([
     db().prepare('SELECT * FROM offers ORDER BY created_at DESC').all<Offer>(),
     db().prepare('SELECT * FROM applications ORDER BY created_at').all<Application>(),
+    db().prepare("SELECT * FROM members ORDER BY role = 'member', name").all<Member>(),
     storageUsed(),
   ]);
 } catch (e) {
@@ -104,6 +222,7 @@ const today = todayIST();
 const status = (o: Offer) => (!o.is_open ? 'Removed' : o.deadline < today ? 'Deadline passed' : 'Live');
 const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 const openId = Astro.url.searchParams.get('open');
+const applicantCount = (o: Offer) => byOffer.get(o.id)?.length ?? 0;
 
 // What the browser needs to build an offer's ZIP: each applicant's id and which documents (with file type) exist.
 const zipJob = (o: Offer, list: Application[]) =>
@@ -126,7 +245,7 @@ const zipJob = (o: Offer, list: Application[]) =>
 
 <Layout title="Admin portfolio" footer={false}>
   <PageIntro label="Portfolio" title="Admin <br />workspace." lede="Release offers, review each applicant's documents, mark who is selected, then download the Excel sheet and delete the offer to free space.">
-    <div class="nav"><a class="link muted" href="/portal">← Portal</a><a class="link muted" href="/portal/logout">Sign out</a></div>
+    <PortalNav />
   </PageIntro>
 
   <section class="container stack section-tight">
@@ -138,23 +257,7 @@ const zipJob = (o: Offer, list: Application[]) =>
       <form class="form" method="post" enctype="multipart/form-data">
         <input type="hidden" name="intent" value="release" />
         {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
-        <div class="row">
-          <label class="field"><span>Offer number</span><input name="offer_number" required maxlength="40" placeholder="DE-2026-1234" value={values.offer_number} /></label>
-          <label class="field"><span>Country</span><input name="country" required maxlength="100" placeholder="Germany" value={values.country} /></label>
-        </div>
-        <div class="row">
-          <label class="field"><span>Employer / company</span><input name="company" required maxlength="100" value={values.company} /></label>
-          <label class="field"><span>Field of study</span><input name="field" required maxlength="100" placeholder="Mechanical Engineering" value={values.field} /></label>
-        </div>
-        <div class="row">
-          <label class="field"><span>Min duration (weeks)</span><input name="min_weeks" type="number" min="1" max="104" required value={values.min_weeks} /></label>
-          <label class="field"><span>Max duration (weeks)</span><input name="max_weeks" type="number" min="1" max="104" required value={values.max_weeks} /></label>
-        </div>
-        <div class="row">
-          <label class="field"><span>Application deadline</span><input name="deadline" type="date" min={today} required value={values.deadline} /></label>
-          <label class="field"><span>Offer PDF (optional, max 5 MB)</span><input name="pdf" type="file" accept=".pdf,application/pdf" /></label>
-        </div>
-        <label class="field"><span>Short description</span><textarea name="description" maxlength="2000" rows="4">{values.description}</textarea></label>
+        <OfferFields v={editId ? {} : values} minDate={today} />
         <div class="send"><button class="btn" type="submit">Release offer <span class="arrow" aria-hidden="true">→</span></button></div>
       </form>
     </details>
@@ -168,7 +271,7 @@ const zipJob = (o: Offer, list: Application[]) =>
         const picked = list.filter((a) => a.selected).length;
         return (
           <li id={`offer-${o.id}`}>
-            <details open={openId === o.id}>
+            <details open={openId === o.id || editId === o.id}>
               <summary class="offer">
                 <span class="index">{o.offer_number}</span>
                 <span><strong>{o.country}</strong> <span class="muted">· {o.company} · {o.field}</span></span>
@@ -177,6 +280,19 @@ const zipJob = (o: Offer, list: Application[]) =>
               </summary>
               <div class="body stack">
                 <p class="muted">{weeks(o)} · Apply by {fmtDate(o.deadline)}</p>
+                <details class="edit" open={editId === o.id}>
+                  <summary class="link">Edit offer details</summary>
+                  <form class="form" method="post" enctype="multipart/form-data">
+                    <input type="hidden" name="intent" value="edit" />
+                    <input type="hidden" name="id" value={o.id} />
+                    {editId === o.id && editErrors.length > 0 && <div class="notice notice--error" role="alert"><ul>{editErrors.map((e) => <li>{e}</li>)}</ul></div>}
+                    <OfferFields v={editId === o.id ? values : o} hasPdf={!!o.pdf_key} />
+                    <div class="send">
+                      <button class="btn" type="submit">Save changes</button>
+                      {applicantCount(o) > 0 && <p class="muted note">{applicantCount(o)} student{applicantCount(o) === 1 ? ' has' : 's have'} already applied. Their documents stay as they are.</p>}
+                    </div>
+                  </form>
+                </details>
                 <div class="actions">
                   <form method="post">
                     <input type="hidden" name="intent" value="toggle" />
@@ -245,6 +361,76 @@ const zipJob = (o: Offer, list: Application[]) =>
       })}
     </ul>
   </section>
+
+  <section class="container stack section-tight" id="members" aria-labelledby="members-title">
+    <p class="label" id="members-title">Members ({members.length})</p>
+    <p class="muted note">Only people on this list can sign in to the Portal with their @{domain} Google account. Their role decides which workspace opens: <strong>member</strong> (apply for offers), <strong>admin</strong>, <strong>outgoing</strong>, <strong>hr</strong>, or <strong>super</strong> (everything).</p>
+    {memberNotice && <p class="notice notice--ok" role="status">{memberNotice}</p>}
+    {memberErrors.length > 0 && <div class="notice notice--error" role="alert"><ul>{memberErrors.map((e) => <li>{e}</li>)}</ul></div>}
+
+    <div class="member-tools">
+      <form class="form panel" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="intent" value="member-import" />
+        <p class="h2">Import a spreadsheet</p>
+        <p class="muted note">In Excel: File → Save As → CSV. In Google Sheets: File → Download → CSV. The first row needs the column titles <strong>Name</strong> and <strong>Email</strong>; <strong>Register number</strong> and <strong>Role</strong> are optional. Existing members are updated, nobody is removed, and a blank Role keeps their current role.</p>
+        <label class="field"><span>CSV file</span><input name="csv" type="file" accept=".csv,text/csv" required /></label>
+        <div class="send"><button class="btn" type="submit">Import members</button></div>
+      </form>
+
+      <form class="form panel" method="post">
+        <input type="hidden" name="intent" value="member-add" />
+        <p class="h2">Add one member</p>
+        <label class="field"><span>Name</span><input name="name" required maxlength="100" /></label>
+        <label class="field"><span>Email</span><input name="email" type="email" required placeholder={`name@${domain}`} pattern={`.+@${domain.replace(/\./g, '\\.')}`} /></label>
+        <label class="field"><span>Register number (optional)</span><input name="reg" maxlength="15" /></label>
+        <div class="send">
+          <button class="btn" type="submit">Add member</button>
+          <p class="muted note">Added as a member. To make someone a portfolio head, change their role in the table below.</p>
+        </div>
+      </form>
+    </div>
+
+    {members.length > 0 && (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Email</th><th>Register no.</th><th>Role</th><th></th></tr></thead>
+          <tbody>
+            {members.map((m) => {
+              const locked = m.email === me.email || (!isSuper && m.role === 'super');
+              return (
+                <tr>
+                  <td>{m.name}</td>
+                  <td>{m.email}</td>
+                  <td>{m.register_number || <span class="muted">—</span>}</td>
+                  <td>
+                    {locked ? <span class="muted">{m.role}{m.email === me.email ? ' (you)' : ''}</span> : (
+                      <form method="post" class="inline">
+                        <input type="hidden" name="intent" value="member-role" />
+                        <input type="hidden" name="email" value={m.email} />
+                        <select name="role" aria-label={`Role for ${m.name}`}>
+                          {roles.filter((r) => isSuper || r !== 'super').map((r) => <option selected={r === m.role}>{r}</option>)}
+                        </select>
+                        <button class="pick" type="submit">Save</button>
+                      </form>
+                    )}
+                  </td>
+                  <td>
+                    {!locked && (
+                      <form method="post" onsubmit="return confirm('Remove this member? They will no longer be able to sign in.')">
+                        <input type="hidden" name="intent" value="member-remove" />
+                        <input type="hidden" name="email" value={m.email} />
+                        <button class="pick remove" type="submit">Remove</button>
+                      </form>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
 </Layout>
 
 <script>
@@ -297,7 +483,6 @@ const zipJob = (o: Offer, list: Application[]) =>
 </script>
 
 <style>
-  .nav { display: flex; gap: var(--s-5); }
   .section-tight { padding-bottom: var(--section); }
   .panel { padding: var(--s-5); border-radius: var(--r-sm); background: var(--surface); }
   .panel summary { cursor: pointer; }
@@ -318,6 +503,14 @@ const zipJob = (o: Offer, list: Application[]) =>
   .pick { font: inherit; font-size: var(--fs-sm); color: var(--accent); cursor: pointer; }
   .picked td { background: #2e7d4f14; }
   .picked .pick { color: #2e7d4f; }
+  .member-tools { display: grid; gap: var(--s-5); }
+  @media (min-width: 64rem) { .member-tools { grid-template-columns: 1fr 1fr; align-items: start; } }
+  .inline { display: flex; gap: var(--s-3); align-items: center; }
+  .inline select { font: inherit; font-size: var(--fs-sm); background: transparent; color: inherit; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0.2em 0.4em; }
+  .remove { color: #a8321f; }
+  .edit { padding: var(--s-4) var(--s-5); border-radius: var(--r-sm); background: var(--surface); }
+  .edit summary { cursor: pointer; }
+  .edit .form { margin-top: var(--s-5); }
   .danger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); padding-top: var(--s-4); border-top: 1px dashed var(--line); }
   .danger .btn { --btn-fg: #a8321f; }
 </style>

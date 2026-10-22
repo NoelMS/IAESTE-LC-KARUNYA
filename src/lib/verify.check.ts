@@ -3,12 +3,42 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkFactsheet, checkPul, field, parseWeeks, readDoc, readMark, regionalLanguages } from './verify.ts';
 import { marksheetKind, parseLinks } from './files.ts';
+import { checkIdToken, home, readMembers, safeNext } from './members.ts';
+
+// Google ID token claims: only verified @karunya.edu.in Workspace accounts, for this app, not expired.
+const idToken = (claims: object) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;
+const good = { iss: 'https://accounts.google.com', aud: 'client-1', exp: Date.now() / 1000 + 600, email: 'Asha@Karunya.edu.in', email_verified: true, hd: 'karunya.edu.in', name: 'Asha' };
+assert.deepEqual(checkIdToken(idToken(good), 'client-1'), { email: 'asha@karunya.edu.in', name: 'Asha' });
+assert.deepEqual(checkIdToken(idToken({ ...good, aud: 'other-app' }), 'client-1'), { error: 'failed' });
+assert.deepEqual(checkIdToken(idToken({ ...good, exp: 1 }), 'client-1'), { error: 'failed' });
+assert.deepEqual(checkIdToken(idToken({ ...good, iss: 'evil.com' }), 'client-1'), { error: 'failed' });
+assert.deepEqual(checkIdToken(idToken({ ...good, email: 'x@gmail.com', hd: undefined }), 'client-1'), { error: 'domain' });
+assert.deepEqual(checkIdToken(idToken({ ...good, email_verified: false }), 'client-1'), { error: 'domain' });
+assert.deepEqual(checkIdToken('garbage', 'client-1'), { error: 'failed' });
+
+// Redirect after sign-in stays inside the portal.
+assert.equal(safeNext('/portal/apply/abc'), '/portal/apply/abc');
+assert.equal(safeNext('//evil.com/portal'), null);
+assert.equal(safeNext('https://evil.com'), null);
+assert.equal(safeNext('/portalx'), null);
+assert.equal(home('admin'), '/portal/admin');
+assert.equal(home('member'), '/portal');
+assert.equal(home('super'), '/portal');
+
+// Spreadsheet import (Excel CSV with BOM, quotes, semicolons tolerated).
+const sheet = readMembers('\uFEFFName,Email,Register Number,Role\r\n"Mary, Asha",ASHA@karunya.edu.in,urk21cs1,admin\r\nRahul,rahul@gmail.com,,\r\nNo Role,nr@karunya.edu.in,,\r\nBad,b@karunya.edu.in,,king\r\n');
+assert.deepEqual(sheet.rows, [
+  { email: 'asha@karunya.edu.in', name: 'Mary, Asha', reg: 'URK21CS1', role: 'admin' },
+  { email: 'nr@karunya.edu.in', name: 'No Role', reg: '', role: null },
+]);
+assert.equal(sheet.errors.length, 2);
+assert.ok(readMembers('Email\nx@karunya.edu.in').errors[0].includes('Name'));
 
 assert.deepEqual(parseLinks('github.com/asha\nhttps://drive.google.com/drive/folders/x').links, ['https://github.com/asha', 'https://drive.google.com/drive/folders/x']);
 assert.ok(parseLinks('').error);
 assert.ok(parseLinks('javascript:alert(1)').error);
 assert.ok(parseLinks('not a link').error);
-assert.ok(parseLinks('a.com b.com c.com d.com e.com f.com').error);
+assert.equal(parseLinks('a.com b.com c.com d.com e.com f.com g.com').links.length, 7); // no count limit
 assert.equal(marksheetKind(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), 'jpg');
 assert.equal(marksheetKind(new TextEncoder().encode('PK\x03\x04')), null);
 

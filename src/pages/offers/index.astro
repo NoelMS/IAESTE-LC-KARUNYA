@@ -16,7 +16,32 @@ try {
 ---
 
 <Layout title="Offers" description="Open IAESTE internship offers for Karunya students, with the Factsheet and Parent Undertaking Letter to apply.">
-  <PageIntro label="Offers" title="Internship <br />offers." lede="Open IAESTE offers for Karunya students. Download the two forms, fill them in for the offer you want, and upload them on the offer's page." />
+  <PageIntro label="Offers" title="Internship <br />offers." lede="Open IAESTE offers for Karunya students. Pick an offer, download the two forms, fill them in, and apply through the members portal." />
+
+  <section class="container section-tight" aria-labelledby="open-title">
+    <p class="label" id="open-title">Open offers</p>
+    {failed ? (
+      <p class="notice notice--error">Offers couldn't load right now. Please try again in a few minutes.</p>
+    ) : offers.length === 0 ? (
+      <p class="notice">No open offers right now. New offers are posted here as soon as they're released.</p>
+    ) : (
+      <ul class="rows offers" data-reveal="stagger">
+        {offers.map((o) => (
+          <li class="item">
+            <a class="offer" href={`/offers/${o.id}`}>
+              <span class="index">{o.offer_number}</span>
+              <span class="what">
+                <span class="h2">{o.country}</span>
+                <span class="muted">{o.company} · {o.field}</span>
+              </span>
+              <span class="meta muted">{weeks(o)}<br />Apply by {fmtDate(o.deadline)}</span>
+            </a>
+            <a class="btn" href={`/portal/apply/${o.id}`} aria-label={`Apply for ${o.offer_number}, ${o.country}`}>Apply <span class="arrow" aria-hidden="true">→</span></a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
 
   <section class="container cols-2 section-tight" aria-labelledby="forms-title">
     <div class="stack">
@@ -31,35 +56,10 @@ try {
       <ol class="rules muted">
         <li><strong>Factsheet:</strong> write the offer number at the top, stay within 3 pages, give all marks in one format (CGPA or percentage), list only international languages, and keep answers inside the table cells.</li>
         <li><strong>Parent Undertaking Letter:</strong> fill in the offer number, country and duration on the computer, then add your parent's and mentor's signatures as images.</li>
-        <li><strong>Also on the offer page:</strong> your last semester marksheet (PDF or photo) and up to 5 links that prove your work, such as your GitHub profile or a shared folder of certificates.</li>
+        <li><strong>When you apply:</strong> sign in with your Karunya Google account, then add your last semester marksheet (PDF or photo) and links that prove your work, such as your GitHub profile or a shared folder of certificates.</li>
         <li>Upload the Factsheet and PUL as Word (.docx) or PDF, up to 2 MB each. Your files are checked the moment you pick them, and you'll see exactly what to fix if anything is off.</li>
       </ol>
     </div>
-  </section>
-
-  <section class="container section-tight" aria-labelledby="open-title">
-    <p class="label" id="open-title">Open offers</p>
-    {failed ? (
-      <p class="notice notice--error">Offers couldn't load right now. Please try again in a few minutes.</p>
-    ) : offers.length === 0 ? (
-      <p class="notice">No open offers right now. New offers are posted here as soon as they're released.</p>
-    ) : (
-      <ul class="rows offers" data-reveal="stagger">
-        {offers.map((o) => (
-          <li>
-            <a class="offer" href={`/offers/${o.id}`}>
-              <span class="index">{o.offer_number}</span>
-              <span class="what">
-                <span class="h2">{o.country}</span>
-                <span class="muted">{o.company} · {o.field}</span>
-              </span>
-              <span class="meta muted">{weeks(o)}<br />Apply by {fmtDate(o.deadline)}</span>
-              <span class="arrow" aria-hidden="true">→</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
   </section>
 </Layout>
 
@@ -69,8 +69,12 @@ try {
   .rules { display: grid; gap: var(--s-3); padding-left: 1.2em; list-style: decimal; max-width: var(--measure); }
   .rules strong { color: var(--text); font-weight: 500; }
   .offers { margin-top: var(--s-5); }
-  .offer { display: grid; gap: var(--s-3) var(--s-6); align-items: center; }
-  @media (min-width: 48rem) { .offer { grid-template-columns: 10rem 1fr auto auto; } }
+  .item { display: grid; gap: var(--s-4) var(--s-6); align-items: center; justify-items: start; }
+  .offer { display: grid; gap: var(--s-3) var(--s-6); align-items: center; width: 100%; }
+  @media (min-width: 48rem) {
+    .item { grid-template-columns: 1fr auto; }
+    .offer { grid-template-columns: 10rem 1fr auto; }
+  }
   .what { display: grid; gap: var(--s-1); }
   .offer:hover .h2 { color: var(--accent); }
   .h2 { transition: color var(--dur-base) var(--ease-out); }

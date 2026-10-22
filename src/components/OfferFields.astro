@@ -1,0 +1,36 @@
+---
+// Offer form fields shared by "Release a new offer" and "Edit offer" in the Admin workspace.
+interface Props {
+  v: Record<string, string | number | null | undefined>;
+  minDate?: string;
+  hasPdf?: boolean;
+}
+const { v, minDate, hasPdf = false } = Astro.props;
+const val = (k: string) => (v[k] ?? '') as string;
+---
+
+<div class="row">
+  <label class="field"><span>Offer number</span><input name="offer_number" required maxlength="40" placeholder="DE-2026-1234" value={val('offer_number')} /></label>
+  <label class="field"><span>Country</span><input name="country" required maxlength="100" placeholder="Germany" value={val('country')} /></label>
+</div>
+<div class="row">
+  <label class="field"><span>Employer / company</span><input name="company" required maxlength="100" value={val('company')} /></label>
+  <label class="field"><span>Field of study</span><input name="field" required maxlength="100" placeholder="Mechanical Engineering" value={val('field')} /></label>
+</div>
+<div class="row">
+  <label class="field"><span>Min duration (weeks)</span><input name="min_weeks" type="number" min="1" max="104" required value={val('min_weeks')} /></label>
+  <label class="field"><span>Max duration (weeks)</span><input name="max_weeks" type="number" min="1" max="104" required value={val('max_weeks')} /></label>
+</div>
+<div class="row">
+  <label class="field"><span>Application deadline</span><input name="deadline" type="date" min={minDate} required value={val('deadline')} /></label>
+  <label class="field">
+    <span>{hasPdf ? 'Replace offer PDF (optional, max 5 MB)' : 'Offer PDF (optional, max 5 MB)'}</span>
+    <input name="pdf" type="file" accept=".pdf,application/pdf" />
+  </label>
+</div>
+{hasPdf && <label class="check"><input type="checkbox" name="remove_pdf" value="1" /> Remove the current offer PDF</label>}
+<label class="field"><span>Short description</span><textarea name="description" maxlength="2000" rows="4">{val('description')}</textarea></label>
+
+<style>
+  .check { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
+</style>

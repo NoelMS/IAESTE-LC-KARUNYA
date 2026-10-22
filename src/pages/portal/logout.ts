@@ -1,8 +1,9 @@
 import type { APIRoute } from 'astro';
-import { cookieName } from '../../lib/auth';
+import { sessionCookie } from '../../lib/auth';
 
+// POST only: the site prefetches links on hover, so a GET link would sign people out just by hovering.
 export const prerender = false;
-export const GET: APIRoute = ({ cookies, redirect }) => {
-  cookies.delete(cookieName, { path: '/' });
+export const POST: APIRoute = ({ cookies, redirect }) => {
+  cookies.delete(sessionCookie, { path: '/' });
   return redirect('/portal/login');
 };

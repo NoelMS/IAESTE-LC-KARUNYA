@@ -2,17 +2,71 @@
 export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
-import { canAccess, portfolios } from '../../lib/auth';
+import PortalNav from '../../components/PortalNav.astro';
+import { db, fmtDate, todayIST, weeks, type Offer } from '../../lib/db';
 
-const mine = portfolios.filter((p) => canAccess(Astro.locals.role, p));
-// A single-portfolio head goes straight to their page.
-if (mine.length === 1) return Astro.redirect(`/portal/${mine[0]}`);
+const member = Astro.locals.member!;
+const [{ results: offers }, { results: mine }] = await Promise.all([
+  db().prepare('SELECT * FROM offers WHERE is_open = 1 AND deadline >= ? ORDER BY deadline').bind(todayIST()).all<Offer>(),
+  db().prepare(
+    'SELECT a.created_at, o.id, o.offer_number, o.country, o.company FROM applications a JOIN offers o ON o.id = a.offer_id WHERE a.email = ? ORDER BY a.created_at DESC',
+  ).bind(member.email).all<{ created_at: string; id: string; offer_number: string; country: string; company: string }>(),
+]);
+const applied = new Set(mine.map((a) => a.id));
+const first = member.name.split(' ')[0];
 ---
 
 <Layout title="Portal" footer={false}>
-  <PageIntro label="Committee" title="Portfolio <br />portal." lede="Choose a portfolio." />
-  <section class="container stack">
-    {mine.map((p) => <a class="link" href={`/portal/${p}`}>{p === 'hr' ? 'HR' : p[0].toUpperCase() + p.slice(1)} →</a>)}
-    <a class="link muted" href="/portal/logout">Sign out</a>
+  <PageIntro label="Portal" title={`Hello, <br />${first.replace(/[&<>"']/g, '')}.`} lede="Apply for open IAESTE offers and keep track of what you've submitted.">
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container section-tight" aria-labelledby="open-title">
+    <p class="label" id="open-title">Open offers</p>
+    {offers.length === 0 ? (
+      <p class="notice">No open offers right now. New offers appear here as soon as they're released.</p>
+    ) : (
+      <ul class="rows list">
+        {offers.map((o) => (
+          <li class="row">
+            <span class="index">{o.offer_number}</span>
+            <span class="what"><strong>{o.country}</strong> <span class="muted">· {o.company} · {o.field}</span></span>
+            <span class="muted meta">{weeks(o)} · Apply by {fmtDate(o.deadline)}</span>
+            {applied.has(o.id)
+              ? <span class="tag">Submitted</span>
+              : <a class="btn" href={`/portal/apply/${o.id}`}>Apply <span class="arrow" aria-hidden="true">→</span></a>}
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+
+  <section class="container section-tight" aria-labelledby="mine-title">
+    <p class="label" id="mine-title">My applications</p>
+    {mine.length === 0 ? (
+      <p class="muted">You haven't applied to any offers yet.</p>
+    ) : (
+      <ul class="rows list">
+        {mine.map((a) => (
+          <li class="row">
+            <span class="index">{a.offer_number}</span>
+            <span class="what"><strong>{a.country}</strong> <span class="muted">· {a.company}</span></span>
+            <span class="muted meta">Applied {fmtDate(a.created_at.slice(0, 10))}</span>
+            <span class="tag">Submitted</span>
+          </li>
+        ))}
+      </ul>
+    )}
+    <p class="muted note">The committee reviews every application and contacts you by email with the result.</p>
   </section>
 </Layout>
+
+<style>
+  .section-tight { padding-bottom: var(--s-8); }
+  .list { margin-top: var(--s-4); }
+  .row { display: grid; gap: var(--s-2) var(--s-5); align-items: center; }
+  @media (min-width: 48rem) { .row { grid-template-columns: 9rem 1fr auto auto; } }
+  .meta { font-size: var(--fs-sm); }
+  .tag { justify-self: start; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; padding: 0.35em 0.9em; border-radius: var(--r-pill); background: #2e7d4f1f; color: #2e7d4f; }
+  .note { margin-top: var(--s-4); }
+</style>

@@ -31,11 +31,12 @@ export const marksheetKind = (bytes: Uint8Array) => {
   return k === 'pdf' || k === 'jpg' || k === 'png' ? k : null;
 };
 
-/** Proof-of-work links: 1 to 5 http(s) URLs, separated by new lines, spaces or commas. */
+export const maxLinksText = 10_000; // characters; roughly 100+ links, only there to stop abuse
+
+/** Proof-of-work links: one or more http(s) URLs, separated by new lines, spaces or commas. */
 export function parseLinks(text: string): { links: string[]; error?: string } {
   const parts = text.split(/[\s,]+/).filter(Boolean);
   if (!parts.length) return { links: [], error: 'Add at least one link to your work, such as your GitHub profile or a certificates folder.' };
-  if (parts.length > 5) return { links: [], error: 'Add at most 5 links.' };
   const links: string[] = [];
   for (const p of parts) {
     let url: URL;

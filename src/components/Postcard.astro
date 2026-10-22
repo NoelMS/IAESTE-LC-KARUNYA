@@ -1,0 +1,96 @@
+---
+import { Image } from 'astro:assets';
+import type { Testimonial } from '../data/testimonials';
+
+interface Props {
+  t: Testimonial;
+  i: number;
+  /** 'button' opens the story player on /testimonials; 'div' for decorative copies (e.g. inside a link). */
+  as?: 'button' | 'div';
+  sizes?: string;
+}
+const { t, i, as: Tag = 'div', sizes = '(min-width: 64rem) 28vw, (min-width: 48rem) 45vw, 90vw' } = Astro.props;
+const ring = `stamp-${i}-${t.country.replace(/\W/g, '')}`;
+const label = `${t.country} · IAESTE · ${t.direction} · `;
+---
+
+<Tag
+  class="postcard"
+  style={`--tilt:${i % 2 ? 1.4 : -1.2}deg`}
+  {...(Tag === 'button' ? { type: 'button', 'data-open': i, 'aria-label': `Watch ${t.name}'s story, ${t.direction} ${t.direction === 'Outgoing' ? 'to' : 'from'} ${t.country}` } : {})}
+>
+  <span class="photo">
+    <Image src={t.poster} alt="" widths={[480, 720, 1000]} {sizes} />
+    {(t.preview ?? t.video) && <video src={t.preview ?? t.video} muted loop playsinline preload="none" aria-hidden="true" data-preview></video>}
+    {t.video && <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M8 5.5v13l11-6.5z" /></svg></span>}
+  </span>
+  <span class="back">
+    <span class="quote">“{t.quote}”</span>
+    <span class="who"><strong>{t.name}</strong><span>{t.course}</span></span>
+  </span>
+  <span class="postmark" aria-hidden="true">
+    <svg class="waves" viewBox="0 0 120 40"><path d="M0 6q7.5-5 15 0t15 0 15 0 15 0 15 0 15 0 15 0 15 0M0 16q7.5-5 15 0t15 0 15 0 15 0 15 0 15 0 15 0 15 0M0 26q7.5-5 15 0t15 0 15 0 15 0 15 0 15 0 15 0 15 0M0 36q7.5-5 15 0t15 0 15 0 15 0 15 0 15 0 15 0 15 0" /></svg>
+    <svg class="stamp" viewBox="0 0 100 100">
+      <defs><path id={ring} d="M50 50m-37 0a37 37 0 1 1 74 0a37 37 0 1 1-74 0" /></defs>
+      <circle cx="50" cy="50" r="47" />
+      <circle cx="50" cy="50" r="28" class="dash" />
+      <text class="ring"><textPath href={`#${ring}`} textLength="228">{label.toUpperCase()}</textPath></text>
+      {t.year
+        ? <text x="50" y="56" class="year">{t.year}</text>
+        : <path class="plane" transform="translate(39 39) scale(0.69)" d="M31 16c0-1-1-1.5-3-1.5h-9L13 4h-2.5L14 14.5H7l-2.5-4h-2L4 16l-1.5 5.5h2l2.5-4h7L10.5 28H13l6-10.5h9c2 0 3-.5 3-1.5z" />}
+    </svg>
+  </span>
+</Tag>
+
+<style>
+  .postcard {
+    --paper: #fbfaf6; --ink-stamp: #9c3a24;
+    position: relative; display: grid; gap: var(--s-4); width: 100%; padding: 0.7rem 0.7rem var(--s-5);
+    background: var(--paper); color: var(--text); text-align: left; border-radius: 6px;
+    box-shadow: 0 1px 0 rgb(0 0 0 / 0.04), 0 30px 60px -30px rgb(0 0 0 / 0.45);
+    transform: rotate(var(--tilt));
+    transition: transform var(--dur-slow) var(--ease-out), box-shadow var(--dur-slow) var(--ease-out);
+  }
+  button.postcard { cursor: pointer; }
+  button.postcard:hover, button.postcard:focus-visible { transform: rotate(0deg) translateY(-6px); box-shadow: 0 1px 0 rgb(0 0 0 / 0.04), 0 40px 70px -30px rgb(0 0 0 / 0.55); }
+  .photo { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 3px; background: #e4e1d8; }
+  .photo :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .photo img { transition: transform var(--dur-slow) var(--ease-out); }
+  .postcard:hover .photo img { transform: scale(1.04); }
+  .photo video { opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
+  .photo video.is-playing { opacity: 1; }
+  .play {
+    position: absolute; left: var(--s-4); bottom: var(--s-4); display: grid; place-items: center; width: 2.75rem; height: 2.75rem;
+    border-radius: 50%; background: rgb(255 255 255 / 0.9); color: var(--ink); box-shadow: var(--shadow);
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .postcard:hover .play { transform: scale(1.1); }
+  .back { display: grid; gap: var(--s-3); padding-inline: var(--s-2); padding-right: 5.5rem; }
+  .quote { font-family: var(--font-display); font-size: var(--fs-md); line-height: 1.3; letter-spacing: -0.01em; }
+  .who { display: grid; gap: 0.1rem; font-size: var(--fs-sm); }
+  .who span { color: var(--muted); }
+
+  .postmark { position: absolute; right: 0.8rem; bottom: 0.9rem; width: 5.5rem; height: 5.5rem; pointer-events: none; }
+  .waves { position: absolute; right: 2.4rem; top: 1.6rem; width: 5rem; fill: none; stroke: var(--ink-stamp); stroke-width: 1.4; opacity: 0.35; }
+  .stamp { position: absolute; inset: 0; transform: rotate(-14deg); color: var(--ink-stamp); mix-blend-mode: multiply; opacity: 0.85; }
+  .stamp circle { fill: none; stroke: currentColor; stroke-width: 2.5; }
+  .stamp .dash { stroke-width: 1.2; stroke-dasharray: 3 3; }
+  .stamp text { fill: currentColor; font-family: ui-monospace, monospace; font-weight: 700; }
+  .stamp .ring { font-size: 8.5px; letter-spacing: 0.5px; }
+  .stamp .year { font-size: 17px; text-anchor: middle; font-family: var(--font-display); }
+  .stamp .plane { fill: currentColor; }
+
+  /* Narrow cards (phones, the home-page fan): smaller stamp and type so the quote keeps its width. */
+  .postcard { container-type: inline-size; }
+  @container (max-width: 17rem) {
+    .back { padding-right: 3.4rem; gap: var(--s-2); }
+    .quote { font-size: var(--fs-sm); }
+    .who { font-size: var(--fs-xs); }
+    .postmark { width: 3.6rem; height: 3.6rem; right: 0.5rem; bottom: 0.6rem; }
+    .waves { display: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .postcard, button.postcard:hover { transform: none; }
+  }
+</style>

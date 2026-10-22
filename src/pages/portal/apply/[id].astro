@@ -1,0 +1,265 @@
+---
+export const prerender = false;
+import Layout from '../../../layouts/Layout.astro';
+import PageIntro from '../../../components/PageIntro.astro';
+import PortalNav from '../../../components/PortalNav.astro';
+import { applicationsToday, dailyApplicationCap, db, esc, files, fmtDate, isAccepting, isUnique, storageCap, storageUsed, weeks, type Offer } from '../../../lib/db';
+import { docKind, marksheetKind, maxLinksText, maxUpload, mime, parseLinks, type Kind } from '../../../lib/files';
+import { applyLimit } from '../../../lib/limit';
+
+const member = Astro.locals.member!;
+const { id = '' } = Astro.params;
+if (!/^[0-9a-f-]{36}$/i.test(id)) return Astro.rewrite('/404');
+const offer = await db().prepare('SELECT * FROM offers WHERE id = ?').bind(id).first<Offer>();
+if (!offer) return Astro.rewrite('/404');
+
+const accepting = isAccepting(offer);
+const already = await db().prepare('SELECT created_at FROM applications WHERE offer_id = ? AND email = ?').bind(offer.id, member.email).first<{ created_at: string }>();
+const errors: string[] = [];
+const values = { reg: member.register_number, links: '' };
+let done = false;
+
+// Server side only checks what's cheap: the document rules run in the browser before upload.
+async function load(entry: FormDataEntryValue | null, label: string, kindOf: (b: Uint8Array) => Kind | null, allowed: string) {
+  if (!(entry instanceof File) || entry.size === 0) return void errors.push(`Choose your ${label} file.`), null;
+  if (entry.size > maxUpload) return void errors.push(`The ${label} is larger than 2 MB.`), null;
+  const bytes = new Uint8Array(await entry.arrayBuffer());
+  const kind = kindOf(bytes);
+  if (!kind) errors.push(`The ${label} must be ${allowed}.`);
+  return kind ? { bytes, kind } : null;
+}
+
+if (Astro.request.method === 'POST' && accepting && !already) {
+  const ip = Astro.clientAddress;
+  if (await applyLimit.blocked(ip)) {
+    errors.push('Too many submissions from your network. Please try again in 15 minutes.');
+    Astro.response.status = 429;
+  } else {
+    await applyLimit.hit(ip);
+    const form = await Astro.request.formData();
+    values.reg = String(form.get('reg') ?? '').trim().toUpperCase();
+    values.links = String(form.get('links') ?? '').slice(0, maxLinksText);
+
+    if (!/^[A-Z0-9]{6,15}$/.test(values.reg)) errors.push('Enter a valid register number, for example URK21CS1234.');
+    const { links, error: linkError } = parseLinks(values.links);
+    if (linkError) errors.push(linkError);
+    const factsheet = await load(form.get('factsheet'), 'Factsheet', docKind, 'a Word (.docx) or PDF file');
+    const pul = await load(form.get('pul'), 'Parent Undertaking Letter', docKind, 'a Word (.docx) or PDF file');
+    const marksheet = await load(form.get('marksheet'), 'last semester marksheet', marksheetKind, 'a PDF, JPG or PNG file');
+    const uploads = factsheet && pul && marksheet ? { factsheet, pul, marksheet } : null;
+    const bytes = uploads ? Object.values(uploads).reduce((n, f) => n + f.bytes.length, 0) : 0;
+
+    if (!errors.length && uploads) {
+      const [used, today] = await Promise.all([storageUsed(), applicationsToday()]);
+      if (used + bytes > storageCap || today >= dailyApplicationCap) {
+        console.error(`Upload paused: ${used} bytes stored, ${today} applications today`);
+        errors.push('Applications are temporarily paused. Please try again tomorrow or contact the Outgoing team.');
+      }
+    }
+
+    if (!errors.length && uploads) {
+      const appId = crypto.randomUUID();
+      const keyOf = (name: keyof typeof uploads) => `applications/${offer.id}/${values.reg}-${appId}-${name}.${uploads[name].kind}`;
+      const keys = { factsheet: keyOf('factsheet'), pul: keyOf('pul'), marksheet: keyOf('marksheet') };
+      try {
+        await db().prepare(
+          'INSERT INTO applications (id, offer_id, name, register_number, email, links, factsheet_key, pul_key, marksheet_key, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ).bind(appId, offer.id, member.name, values.reg, member.email, links.join('\n'), keys.factsheet, keys.pul, keys.marksheet, bytes).run();
+        try {
+          await Promise.all(
+            (Object.keys(keys) as (keyof typeof keys)[]).map((k) => files().put(keys[k], uploads[k].bytes, { metadata: { type: mime[uploads[k].kind] } })),
+          );
+          done = true;
+        } catch (e) {
+          // Never leave an application row pointing at missing files.
+          await db().prepare('DELETE FROM applications WHERE id = ?').bind(appId).run();
+          await Promise.all(Object.values(keys).map((k) => files().delete(k)));
+          throw e;
+        }
+        if (!member.register_number) await db().prepare('UPDATE members SET register_number = ? WHERE email = ?').bind(values.reg, member.email).run();
+      } catch (e) {
+        if (isUnique(e)) errors.push(`Register number ${values.reg} has already applied to this offer. Contact the Outgoing team if you need to replace your documents.`);
+        else {
+          console.error(e);
+          errors.push('Saving your application failed. Please try again in a minute.');
+        }
+      }
+    }
+    if (!done) Astro.response.status = 422;
+  }
+}
+
+const facts = [
+  { label: 'Offer number', value: offer.offer_number },
+  { label: 'Employer', value: offer.company },
+  { label: 'Field', value: offer.field },
+  { label: 'Duration', value: weeks(offer) },
+  { label: 'Apply by', value: fmtDate(offer.deadline) },
+];
+const rules = JSON.stringify({ offer_number: offer.offer_number, country: offer.country, min_weeks: offer.min_weeks, max_weeks: offer.max_weeks });
+---
+
+<Layout title={`Apply · ${offer.offer_number}`} footer={false}>
+  <PageIntro label={`Apply · ${offer.offer_number}`} title={esc(offer.country)} lede={`${offer.field} at ${offer.company}.`}>
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container cols-2 section" aria-label="Offer details and application">
+    <div class="stack">
+      <dl class="rows facts">
+        {facts.map((f) => <div><dt class="label">{f.label}</dt><dd>{f.value}</dd></div>)}
+      </dl>
+      {offer.description && <p class="desc">{offer.description}</p>}
+      <div class="downloads">
+        {offer.pdf_key && <a class="btn btn--ghost" href={`/offers/${offer.id}/pdf`} target="_blank" rel="noopener">Offer PDF <span class="arrow" aria-hidden="true">↗</span></a>}
+        <a class="link" href="/downloads/IAESTE-Factsheet.docx" download>Factsheet ↓</a>
+        <a class="link" href="/downloads/Parent-Undertaking-Letter.docx" download>Parent Undertaking Letter ↓</a>
+      </div>
+    </div>
+
+    <div class="stack" id="apply">
+      <p class="label">Apply</p>
+      {done ? (
+        <div class="notice notice--ok" role="status">
+          <h2 class="h2">Application received.</h2>
+          <p class="muted">Thank you, {member.name}. Your documents and links for {offer.offer_number} reached the committee. We'll contact you at {member.email}.</p>
+          <p><a class="link" href="/portal">← Back to the Portal</a></p>
+        </div>
+      ) : already ? (
+        <div class="notice notice--ok" role="status">
+          <p><strong>Submitted.</strong> You applied to this offer on {fmtDate(already.created_at.slice(0, 10))}. Contact the Outgoing team if you need to replace your documents.</p>
+          <p><a class="link" href="/portal">← Back to the Portal</a></p>
+        </div>
+      ) : !accepting ? (
+        <p class="notice">This offer is no longer accepting applications.</p>
+      ) : (
+        <form class="form" method="post" enctype="multipart/form-data" action="#apply" data-apply data-rules={rules}>
+          {errors.length > 0 && (
+            <div class="notice notice--error" role="alert">
+              <strong>Please fix the following:</strong>
+              <ul>{errors.map((e) => <li>{e}</li>)}</ul>
+            </div>
+          )}
+          <p class="muted">Applying as <strong>{member.name}</strong> ({member.email})</p>
+          <label class="field"><span>Register number</span><input name="reg" placeholder="URK21CS1234" maxlength="15" pattern="[A-Za-z0-9]{6,15}" required value={values.reg} /></label>
+          <div class="field">
+            <label for="factsheet"><span>Factsheet (.docx or PDF, max 2 MB)</span></label>
+            <input id="factsheet" name="factsheet" type="file" accept=".docx,.pdf" required data-doc="factsheet" aria-describedby="factsheet-result" />
+            <div class="result" id="factsheet-result" aria-live="polite"></div>
+          </div>
+          <div class="field">
+            <label for="pul"><span>Parent Undertaking Letter (.docx or PDF, max 2 MB)</span></label>
+            <input id="pul" name="pul" type="file" accept=".docx,.pdf" required data-doc="pul" aria-describedby="pul-result" />
+            <div class="result" id="pul-result" aria-live="polite"></div>
+          </div>
+          <div class="field">
+            <label for="marksheet"><span>Last semester marksheet (PDF, JPG or PNG, max 2 MB)</span></label>
+            <input id="marksheet" name="marksheet" type="file" accept=".pdf,.jpg,.jpeg,.png" required data-doc="marksheet" aria-describedby="marksheet-result" />
+            <div class="result" id="marksheet-result" aria-live="polite"></div>
+          </div>
+          <div class="field">
+            <label for="links"><span>Proof of work: links, one per line</span></label>
+            <textarea id="links" name="links" rows="4" maxlength={maxLinksText} required placeholder={'https://github.com/your-username\nhttps://drive.google.com/drive/folders/…'} aria-describedby="links-help links-result">{values.links}</textarea>
+            <p class="muted note" id="links-help">Your GitHub profile, project demos, or a Google Drive folder with your certificates. Share folders as "Anyone with the link can view".</p>
+            <div class="result" id="links-result" aria-live="polite"></div>
+          </div>
+          <div class="send">
+            <button class="btn" type="submit" disabled>Submit application <span class="arrow" aria-hidden="true">→</span></button>
+            <p class="muted note" data-hint>Add your files and links. Everything is checked on your device before anything is uploaded.</p>
+          </div>
+        </form>
+      )}
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import { marksheetKind, maxUpload, parseLinks } from '../../../lib/files';
+
+  type Rules = { offer_number: string; country: string; min_weeks: number; max_weeks: number };
+
+  document.addEventListener('astro:page-load', () => {
+    const form = document.querySelector<HTMLFormElement>('[data-apply]');
+    if (!form) return;
+    const rules: Rules = JSON.parse(form.dataset.rules!);
+    const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const hint = form.querySelector<HTMLElement>('[data-hint]')!;
+    const passed = { factsheet: false, pul: false, marksheet: false, links: false };
+
+    const sync = () => {
+      submit.disabled = !Object.values(passed).every(Boolean);
+      hint.textContent = submit.disabled
+        ? 'Add your files and links. Everything is checked on your device before anything is uploaded.'
+        : 'Everything passed. You can submit.';
+    };
+
+    const links = form.querySelector<HTMLTextAreaElement>('#links')!;
+    const linksOut = document.getElementById('links-result')!;
+    const checkLinks = () => {
+      const { links: found, error } = parseLinks(links.value);
+      passed.links = !error;
+      if (!links.value.trim()) linksOut.replaceChildren();
+      else show(linksOut, error ? [error] : [], `✓ ${found.length} link${found.length === 1 ? '' : 's'}`);
+      sync();
+    };
+    links.addEventListener('input', checkLinks);
+    if (links.value) checkLinks();
+
+    for (const input of form.querySelectorAll<HTMLInputElement>('input[data-doc]')) {
+      const which = input.dataset.doc as keyof typeof passed;
+      const out = document.getElementById(`${input.id}-result`)!;
+      input.addEventListener('change', async () => {
+        passed[which] = false;
+        sync();
+        const file = input.files?.[0];
+        out.className = 'result';
+        out.replaceChildren();
+        if (!file) return;
+        if (file.size > maxUpload) return show(out, ['This file is larger than 2 MB. Save it again with smaller images, or export it as PDF.']);
+        if (which === 'marksheet') {
+          const ok = !!marksheetKind(new Uint8Array(await file.slice(0, 4).arrayBuffer()));
+          passed.marksheet = ok;
+          show(out, ok ? [] : ['The marksheet must be a PDF, JPG or PNG file.'], '✓ Ready to upload');
+          return sync();
+        }
+        out.textContent = 'Checking…';
+        // Loaded on demand: the PDF reader is large and only needed here.
+        const v = await import('../../../lib/verify');
+        const doc = await v.readDoc(new Uint8Array(await file.arrayBuffer()));
+        const errs = !doc
+          ? ["This must be a Word (.docx) or PDF file. Older .doc files aren't supported; save it as .docx."]
+          : which === 'factsheet' ? v.checkFactsheet(doc, rules) : v.checkPul(doc, rules);
+        passed[which] = errs.length === 0;
+        show(out, errs);
+        sync();
+      });
+    }
+
+    function show(out: HTMLElement, errs: string[], ok = '✓ Passed all checks') {
+      out.className = `result ${errs.length ? 'result--error' : 'result--ok'}`;
+      if (!errs.length) return void (out.textContent = ok);
+      const ul = document.createElement('ul');
+      for (const e of errs) ul.appendChild(Object.assign(document.createElement('li'), { textContent: e }));
+      out.replaceChildren(ul);
+    }
+
+    form.addEventListener('submit', () => {
+      submit.disabled = true;
+      submit.firstChild!.textContent = 'Uploading… ';
+    });
+  });
+</script>
+
+<style>
+  .facts > div { display: grid; gap: var(--s-2); }
+  .facts dd { font-size: var(--fs-md); }
+  .desc { white-space: pre-line; max-width: var(--measure); }
+  .downloads { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-5); }
+  .field label span { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .result { font-size: var(--fs-sm); color: var(--muted); }
+  .result:empty { display: none; }
+  .result ul { display: grid; gap: var(--s-2); padding-left: 1.2em; list-style: disc; }
+  .result--error { color: #a8321f; }
+  .result--ok { color: #2e7d4f; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>

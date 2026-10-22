@@ -1,5 +1,6 @@
 import type { ImageMetadata } from 'astro';
-import host from '../assets/work-host.jpg';
+import incomingCard from '../assets/incoming/incominCard.jpeg';
+import incomingPage from '../assets/incoming/in2.jpeg';
 import culture from '../assets/work-culture.jpg';
 import site from '../assets/work-site.jpg';
 import campus from '../assets/campus.jpg';
@@ -30,13 +31,13 @@ export const programs: Program[] = [
     category: 'Exchange',
     summary: 'Paid technical internships abroad for Karunya students, in industry, research labs and universities.',
     image: outgoingCard,
-    imageAlt: 'A Karunya trainee sitting by a lake on her host university campus abroad.',
+    imageAlt: 'A Karunya trainee smiling on a bridge above Český Krumlov, with the castle tower behind her.',
     pageImage: outgoingPage,
     pageImageAlt: 'Karunya trainees with students and hosts at a university event in Vietnam.',
     facts: [
       { label: 'Duration', value: '6 weeks – 12 months' },
       { label: 'Open to', value: 'Engineering, science & architecture students' },
-      { label: 'Applications', value: 'Opens each October' },
+      { label: 'Applications', value: 'Currently open' },
     ],
     body: [
       'Every year IAESTE members around the world exchange internship offers. Each offer is a real, paid position created by an employer who wants to host a foreign trainee.',
@@ -50,8 +51,10 @@ export const programs: Program[] = [
     year: '2026',
     category: 'Hosting',
     summary: 'We welcome international students to Coimbatore and support them from arrival to departure.',
-    image: host,
-    imageAlt: 'Two Karunya students welcoming an international trainee at the airport.',
+    image: incomingCard,
+    imageAlt: 'International trainees taking a selfie together over a meal at a restaurant.',
+    pageImage: incomingPage,
+    pageImageAlt: 'A large group of international trainees and Karunya committee members under a pavilion on campus.',
     facts: [
       { label: 'Host city', value: 'Coimbatore, Tamil Nadu' },
       { label: 'Support', value: 'Pickup, housing, onboarding' },

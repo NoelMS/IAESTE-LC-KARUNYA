@@ -1,0 +1,322 @@
+---
+import { Image } from 'astro:assets';
+import Layout from '../layouts/Layout.astro';
+import PageIntro from '../components/PageIntro.astro';
+import Marquee from '../components/Marquee.astro';
+import Postcard from '../components/Postcard.astro';
+import Button from '../components/Button.astro';
+import { highlight, route, testimonials } from '../data/testimonials';
+
+const featured = testimonials[0];
+const countries = [...new Set(testimonials.map((t) => t.country))];
+---
+
+<Layout title="Testimonials" description="IAESTE internships in the words of the trainees who lived them: Karunya students abroad and international trainees at Karunya.">
+  <div class="hero" data-theme="dark">
+    <video class="hero-loop" src={highlight.loop} poster={highlight.poster.src} muted loop playsinline autoplay preload="metadata" aria-hidden="true" data-loop></video>
+    <PageIntro
+      label="Testimonials"
+      title="In their <br />words."
+      lede="What an IAESTE internship actually changed, told by the trainees who lived it: Karunya students abroad, and the world's students at Karunya."
+    >
+      <div class="hero-foot">
+        {testimonials.length > 0 && <p class="index">{testimonials.length} {testimonials.length === 1 ? 'story' : 'stories'} · {countries.length} {countries.length === 1 ? 'country' : 'countries'}</p>}
+        <button type="button" class="btn btn--light" data-open="highlight">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M8 5.5v13l11-6.5z" /></svg>
+          Watch the {highlight.year} highlights
+        </button>
+      </div>
+    </PageIntro>
+  </div>
+
+  {testimonials.length === 0 ? (
+    <section class="container section-tight">
+      <p class="notice">Stories from our trainees are on their way. Check back soon.</p>
+    </section>
+  ) : (
+    <>
+      <!-- Featured story -->
+      <section class="featured section" data-theme="dark" aria-labelledby="featured-quote">
+        <div class="container featured-grid">
+          <button type="button" class="feature-media" data-open="0" aria-label={`Watch ${featured.name}'s story`} data-mask>
+            <span class="feature-inner">
+              <Image src={featured.poster} alt="" widths={[640, 1024, 1400]} sizes="(min-width: 64rem) 50vw, 100vw" loading="eager" />
+              {(featured.preview ?? featured.video) && <video src={featured.preview ?? featured.video} muted loop playsinline preload="none" aria-hidden="true" data-preview></video>}
+            </span>
+            <span class="big-play" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28"><path fill="currentColor" d="M8 5.5v13l11-6.5z" /></svg>
+              <span>{featured.video ? 'Watch story' : 'Read story'}</span>
+            </span>
+          </button>
+          <figure class="feature-copy">
+            <p class="label">Featured · {route(featured)}</p>
+            <blockquote id="featured-quote" class="feature-quote" data-reveal="lines">“{featured.quote}”</blockquote>
+            <figcaption class="cite" data-reveal>
+              <strong>{featured.name}</strong>
+              <span>{featured.course} · {featured.host}</span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <Marquee words={['IAESTE LC Karunya.', 'Testimonials.']} />
+
+      <!-- Postcard wall -->
+      <section class="section" aria-labelledby="wall-title">
+        <div class="container">
+          <div class="wall-head">
+            <p class="label">Postcards from abroad</p>
+            <h2 id="wall-title" class="h1" data-reveal="lines">Every internship, a different story.</h2>
+          </div>
+          <ul class="wall" data-reveal="stagger" style={`--n:${testimonials.length}`}>
+            {testimonials.map((t, i) => (
+              <li><Postcard t={t} i={i} as="button" /></li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    </>
+  )}
+
+  <!-- Call to action -->
+  <section class="section next" data-theme="dark" aria-labelledby="next-title">
+    <div class="container next-grid">
+      <h2 id="next-title" class="display" data-reveal="lines">Your story could be next.</h2>
+      <div class="next-actions" data-reveal>
+        <p class="lede">Paid technical internships in over 80 countries, open to every Karunya student.</p>
+        <div class="buttons">
+          <Button href="/offers" variant="light">See open offers</Button>
+          <Button href="/portal" variant="ghost">Sign in to apply</Button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Story players -->
+  {testimonials.map((t, i) => (
+    <dialog class="player" data-story={i} aria-labelledby={`story-${i}`}>
+      <div class="player-media">
+        {t.video
+          ? <video src={t.video} poster={t.poster.src} controls playsinline preload="none"></video>
+          : <Image src={t.poster} alt={t.name} widths={[640, 1024]} sizes="(min-width: 64rem) 55vw, 100vw" />}
+      </div>
+      <div class="player-info">
+        <p class="label">{t.direction} · {route(t)}</p>
+        <h2 id={`story-${i}`} class="h2">{t.name}</h2>
+        <p class="muted">{t.course} · {t.host}</p>
+        <blockquote class="player-quote">“{t.quote}”</blockquote>
+        <p class="story">{t.story}</p>
+        {testimonials.length > 1 && (
+          <div class="player-nav">
+            <button type="button" class="link" data-step="-1">← Previous story</button>
+            <span class="index">{String(i + 1).padStart(2, '0')} / {String(testimonials.length).padStart(2, '0')}</span>
+            <button type="button" class="link" data-step="1">Next story →</button>
+          </div>
+        )}
+      </div>
+      <button type="button" class="close" data-close aria-label="Close">✕</button>
+    </dialog>
+  ))}
+
+  <!-- Highlights: loops with no timeline; the only control is sound on/off (volume follows the system). -->
+  <dialog class="player" data-highlight aria-labelledby="highlight-title">
+    <div class="player-media ambient">
+      <canvas width="48" height="27" aria-hidden="true" data-ambient></canvas>
+      <video src={highlight.video} poster={highlight.poster.src} loop playsinline preload="none" disablepictureinpicture controlslist="nodownload noplaybackrate noremoteplayback" data-hl></video>
+      <button type="button" class="sound" data-sound aria-pressed="true">
+        <svg class="on" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" /></svg>
+        <svg class="off" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4zm12.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z" /></svg>
+        <span data-sound-label>Sound on</span>
+      </button>
+    </div>
+    <div class="player-info">
+      <p class="label">Highlights · {highlight.year}</p>
+      <h2 id="highlight-title" class="h2">{highlight.title}</h2>
+      <p class="story">{highlight.caption}</p>
+    </div>
+    <button type="button" class="close" data-close aria-label="Close">✕</button>
+  </dialog>
+</Layout>
+
+<script>
+  import { hoverPreviews } from '../components/postcard-previews';
+
+  function init() {
+    const stories = [...document.querySelectorAll<HTMLDialogElement>('dialog[data-story]')];
+    const reel = document.querySelector<HTMLDialogElement>('dialog[data-highlight]');
+    const all = [...stories, ...(reel ? [reel] : [])];
+    if (!all.length) return;
+    const cleanup = hoverPreviews(document);
+    let opener: HTMLElement | null = null;
+
+    // The title background loop stays still for reduced-motion users (the poster shows instead).
+    const loop = document.querySelector<HTMLVideoElement>('[data-loop]');
+    if (loop && matchMedia('(prefers-reduced-motion: reduce)').matches) loop.pause();
+
+    const close = (d: HTMLDialogElement) => {
+      d.querySelector('video')?.pause();
+      d.close();
+    };
+    const show = (d: HTMLDialogElement) => {
+      all.forEach((x) => x.open && close(x));
+      d.scrollTop = 0;
+      d.showModal();
+      // The click is the user gesture, so sound is normally allowed. If the browser still refuses,
+      // start muted rather than leave a control-less video frozen; the Sound button turns it on.
+      const v = d.querySelector('video');
+      v?.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+    };
+    const open = (i: number) => show(stories[(i + stories.length) % stories.length]);
+
+    document.querySelectorAll<HTMLElement>('[data-open]').forEach((el) =>
+      el.addEventListener('click', () => {
+        opener = el;
+        if (el.dataset.open === 'highlight') reel && show(reel);
+        else open(Number(el.dataset.open));
+      }),
+    );
+    all.forEach((d) => {
+      d.querySelector<HTMLElement>('[data-close]')!.addEventListener('click', () => close(d));
+      d.addEventListener('close', () => { d.querySelector('video')?.pause(); opener?.focus({ preventScroll: true }); });
+      // Only a click on the backdrop targets the dialog itself (its content fills it edge to edge).
+      // Checking coordinates instead would close it on keyboard-activated buttons, which report (0, 0).
+      d.addEventListener('click', (e) => { if (e.target === d) close(d); });
+    });
+    stories.forEach((d, i) => {
+      d.querySelectorAll<HTMLElement>('[data-step]').forEach((b) => b.addEventListener('click', () => open(i + Number(b.dataset.step))));
+      d.addEventListener('keydown', (e) => {
+        if ((e.target as HTMLElement).tagName === 'VIDEO') return;
+        if (e.key === 'ArrowRight') open(i + 1);
+        if (e.key === 'ArrowLeft') open(i - 1);
+      });
+    });
+    // Highlights: the only control is sound on/off (no seeking); volume follows the system.
+    const hl = reel?.querySelector<HTMLVideoElement>('[data-hl]');
+    const soundBtn = reel?.querySelector<HTMLButtonElement>('[data-sound]');
+    const soundLabel = reel?.querySelector<HTMLElement>('[data-sound-label]');
+    const glow = reel?.querySelector<HTMLCanvasElement>('[data-ambient]')?.getContext('2d');
+    if (reel && hl && soundBtn && soundLabel) {
+      const sync = () => {
+        soundBtn.setAttribute('aria-pressed', String(!hl.muted));
+        soundLabel.textContent = hl.muted ? 'Sound off' : 'Sound on';
+      };
+      soundBtn.addEventListener('click', () => { hl.muted = !hl.muted; });
+      hl.addEventListener('volumechange', sync);
+      hl.addEventListener('contextmenu', (e) => e.preventDefault()); // no "show controls" menu
+      sync();
+
+      // Ambient glow: a tiny live copy of the video, blurred by CSS, fills the space around the picture.
+      let raf = 0;
+      const paint = () => { glow?.drawImage(hl, 0, 0, 48, 27); raf = requestAnimationFrame(paint); };
+      hl.addEventListener('playing', () => { cancelAnimationFrame(raf); paint(); });
+      hl.addEventListener('pause', () => cancelAnimationFrame(raf));
+    }
+
+    document.addEventListener('astro:before-swap', cleanup, { once: true });
+  }
+  document.addEventListener('astro:page-load', init);
+</script>
+
+<style>
+  .section-tight { padding-bottom: var(--section); }
+
+  /* Title over the silent highlight loop */
+  .hero { position: relative; overflow: hidden; background: var(--ink); }
+  .hero-loop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.42; }
+  .hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(15 15 14 / 0.85) 0%, rgb(15 15 14 / 0.35) 70%), linear-gradient(0deg, var(--ink) 0%, transparent 35%); pointer-events: none; }
+  .hero > :global(.intro) { position: relative; z-index: 1; min-height: 78svh; }
+  .hero :global(.lede) { color: rgb(242 241 236 / 0.82); }
+  .hero-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-6); margin-top: var(--s-3); }
+  .hero-foot .index { color: var(--on-ink-muted); }
+  .hero-foot .btn { gap: var(--s-2); }
+
+  /* Featured */
+  .featured-grid { display: grid; gap: var(--s-7); align-items: center; }
+  @media (min-width: 64rem) { .featured-grid { grid-template-columns: 7fr 5fr; gap: var(--s-8); } }
+  .feature-media { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-md); cursor: pointer; background: #1b1b1a; }
+  .feature-inner { position: absolute; inset: 0; display: block; }
+  .feature-inner :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .feature-inner img { transition: transform 1.2s var(--ease-out); }
+  .feature-media:hover .feature-inner img { transform: scale(1.03); }
+  .feature-inner video { opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
+  .feature-inner video.is-playing { opacity: 1; }
+  .feature-media::after { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgb(0 0 0 / 0.55)); pointer-events: none; }
+  .big-play {
+    position: absolute; left: var(--s-5); bottom: var(--s-5); z-index: 1; display: inline-flex; align-items: center; gap: var(--s-3);
+    padding: 0.6rem 1.2rem 0.6rem 0.8rem; border-radius: var(--r-pill); background: var(--on-ink); color: var(--ink);
+    font-size: var(--fs-sm); font-weight: 500; transition: transform var(--dur-base) var(--ease-out);
+  }
+  .feature-media:hover .big-play { transform: translateY(-3px); }
+  .feature-copy { display: grid; gap: var(--s-5); }
+  .feature-quote { font-family: var(--font-display); font-size: clamp(1.9rem, 1.2rem + 2.4vw, 3.6rem); line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; }
+  .cite { display: grid; gap: var(--s-1); color: var(--on-ink-muted); }
+  .cite strong { color: var(--on-ink); font-weight: 500; }
+
+  /* Postcard wall: offset columns read as a scattered pile rather than a grid. */
+  .wall-head { display: grid; gap: var(--s-4); max-width: 44rem; margin-bottom: var(--s-8); }
+  /* Columns follow the number of stories (up to 3) and stay centred, so a short wall doesn't look unfinished. */
+  .wall { display: grid; gap: var(--s-7) var(--s-6); justify-content: center; }
+  @media (min-width: 48rem) {
+    .wall { grid-template-columns: repeat(min(var(--n), 2), minmax(0, 26rem)); }
+    .wall li:nth-child(even) { margin-top: var(--s-8); }
+  }
+  @media (min-width: 64rem) {
+    .wall { grid-template-columns: repeat(min(var(--n), 3), minmax(0, 26rem)); gap: var(--s-7) var(--s-8); }
+    .wall li:nth-child(even) { margin-top: 0; }
+    .wall li:nth-child(3n + 2) { margin-top: var(--s-8); }
+    .wall li:nth-child(3n) { margin-top: var(--s-6); }
+  }
+
+  /* CTA */
+  .next-grid { display: grid; gap: var(--s-7); align-items: end; }
+  @media (min-width: 64rem) { .next-grid { grid-template-columns: 7fr 5fr; } }
+  .next .display { max-width: 12ch; }
+  .next-actions { display: grid; gap: var(--s-5); }
+  .next .lede { color: var(--on-ink-muted); }
+  .buttons { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+
+  /* Player (same entrance as the gallery reels) */
+  .player {
+    width: auto; height: auto; max-width: none; max-height: none; inset: 1.5rem; margin: 0; padding: 0; border: 0;
+    border-radius: 1.25rem; background: var(--ink); color: var(--on-ink); overflow-y: auto; overscroll-behavior: contain;
+  }
+  .player::backdrop { background: rgb(15 15 14 / 0.75); backdrop-filter: blur(8px); }
+  .player[open] { display: grid; grid-template-columns: 7fr 5fr; animation: reel-in 0.5s var(--ease-out); }
+  .player[open]::backdrop { animation: fade-in 0.4s ease-out; }
+  .player-media { position: relative; min-height: 60svh; background: #000; }
+  .player-media :is(video, img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  /* Video keeps its true shape (no extra zoom); a blurred live copy fills the space around it. */
+  .player-media.ambient { overflow: hidden; }
+  .player-media.ambient canvas { position: absolute; inset: 0; width: 100%; height: 100%; filter: blur(40px) saturate(1.3); opacity: 0.7; transform: scale(1.25); }
+  .player-media.ambient video { z-index: 0; }
+  /* The highlight reel is widescreen and its caption is short, so the video takes most of the width. */
+  @media (min-width: 64rem) { .player[data-highlight][open] { grid-template-columns: 3fr 1fr; } }
+  .sound {
+    position: absolute; left: var(--s-5); bottom: var(--s-5); z-index: 1; display: inline-flex; align-items: center; gap: var(--s-2);
+    padding: 0.55rem 1rem 0.55rem 0.8rem; border-radius: var(--r-pill); background: rgb(15 15 14 / 0.6); color: var(--on-ink);
+    backdrop-filter: blur(8px); font-size: var(--fs-sm); cursor: pointer; transition: background var(--dur-base) var(--ease-out);
+  }
+  .sound:hover { background: rgb(15 15 14 / 0.8); }
+  .sound[aria-pressed='true'] .off, .sound[aria-pressed='false'] .on { display: none; }
+  .player-info { display: grid; gap: var(--s-4); align-content: center; padding: clamp(1.5rem, 4vw, 3.5rem); padding-right: clamp(4rem, 6vw, 5rem); }
+  .player-info .label { color: var(--on-ink-muted); }
+  .player-info .muted { color: var(--on-ink-muted); }
+  .player-quote { font-family: var(--font-display); font-size: var(--fs-lg); line-height: 1.15; letter-spacing: -0.025em; }
+  .story { color: var(--on-ink-muted); max-width: 44ch; }
+  .player-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-3); margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--line-ink); font-size: var(--fs-sm); }
+  .player-nav button { color: inherit; font: inherit; cursor: pointer; }
+  .player .close {
+    position: fixed; top: calc(1.5rem + var(--s-5)); right: calc(1.5rem + var(--s-5)); z-index: 1;
+    display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%;
+    background: var(--on-ink); color: var(--ink); transition: transform var(--dur-base) var(--ease-out);
+  }
+  .player .close:hover { transform: rotate(90deg); }
+  @media (max-width: 63.99rem) {
+    .player { inset: 0.75rem; }
+    .player[open] { grid-template-columns: 1fr; }
+    .player-media { min-height: 55svh; }
+    .player .close { top: calc(0.75rem + var(--s-4)); right: calc(0.75rem + var(--s-4)); }
+  }
+  @keyframes reel-in { from { opacity: 0; transform: translateY(2rem) scale(0.98); } }
+  @keyframes fade-in { from { opacity: 0; } }
+</style>

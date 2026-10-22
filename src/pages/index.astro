@@ -6,6 +6,8 @@ import Figure from '../components/Figure.astro';
 import ProgramList from '../components/ProgramList.astro';
 import Stats from '../components/Stats.astro';
 import Marquee from '../components/Marquee.astro';
+import Postcard from '../components/Postcard.astro';
+import { route, testimonials } from '../data/testimonials';
 import { programs } from '../data/programs';
 import { stats } from '../data/stats';
 import { news } from '../data/news';
@@ -19,6 +21,9 @@ const slides = [
 import campus from '../assets/campus.jpg';
 
 const steps = programs.slice(0, 4);
+// Postcard fan: the featured story (index 0) is the front card; positions are centred on 1 for 1, 2 or 3 cards.
+const fanPos = ({ 1: [1], 2: [0.5, 1.5], 3: [0, 1, 2] } as Record<number, number[]>)[Math.min(testimonials.length, 3)] ?? [];
+const fan = [1, 0, 2].filter((k) => k < testimonials.length).map((k, n) => ({ k, pos: fanPos[n] }));
 const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 ---
 
@@ -147,6 +152,28 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
     </div>
   </section>
 
+  <!-- In their words (testimonials teaser) -->
+  {testimonials.length > 0 && (
+    <section class="section stories" data-theme="dark" aria-labelledby="stories-title">
+      <div class="container stories-grid">
+        <div class="stories-copy">
+          <p class="label">In their words</p>
+          <h2 id="stories-title" class="h1" data-reveal="lines">Hear it from the students who went.</h2>
+          <figure data-reveal>
+            <blockquote class="stories-quote">“{testimonials[0].quote}”</blockquote>
+            <figcaption class="index">{testimonials[0].name} · {route(testimonials[0])}</figcaption>
+          </figure>
+          <div data-reveal><Button href="/testimonials" variant="light">Watch their stories</Button></div>
+        </div>
+        <a class="fan" href="/testimonials" aria-label="Watch student stories">
+          {fan.map(({ k, pos }) => (
+            <span class:list={['fan-card', { front: k === 0 }]} style={`--i:${pos}`}><Postcard t={testimonials[k]} i={k} sizes="(min-width: 64rem) 22vw, 60vw" /></span>
+          ))}
+        </a>
+      </div>
+    </section>
+  )}
+
   <!-- Latest -->
   <section class="section news" aria-labelledby="news-title">
     <div class="container news-grid">
@@ -170,6 +197,8 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
 </Layout>
 
 <script>
+  import { hoverPreviews } from '../components/postcard-previews';
+
   // The active dot's fill animation is the timer: `animationend` advances, pausing freezes bar and clock together.
   function heroSlider() {
     const hero = document.querySelector<HTMLElement>('.hero');
@@ -198,17 +227,47 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
     });
   }
   document.addEventListener('astro:page-load', heroSlider);
+
+  document.addEventListener('astro:page-load', () => {
+    const fan = document.querySelector<HTMLElement>('.fan');
+    if (fan) document.addEventListener('astro:before-swap', hoverPreviews(fan), { once: true });
+  });
 </script>
 
 <style>
+  /* In their words: three postcards fanned like a hand of cards; they spread on hover. */
+  .stories-grid { display: grid; gap: var(--s-8); align-items: center; }
+  @media (min-width: 64rem) { .stories-grid { grid-template-columns: 5fr 7fr; } }
+  .stories-copy { display: grid; gap: var(--s-6); justify-items: start; }
+  .stories-quote { font-family: var(--font-display); font-size: var(--fs-lg); line-height: 1.2; letter-spacing: -0.02em; max-width: 26ch; margin-bottom: var(--s-3); }
+  .stories figcaption { color: var(--on-ink-muted); }
+  .fan { position: relative; display: block; height: clamp(26rem, 48vw, 40rem); }
+  .fan-card {
+    --spread: 1;
+    position: absolute; left: 50%; top: 50%; width: clamp(12rem, 22vw, 19rem);
+    --scale: 0.9; --lift: 0%;
+    transform: translate(-50%, calc(-50% + var(--lift))) translateX(calc((var(--i) - 1) * 68% * var(--spread))) rotate(calc((var(--i) - 1) * 9deg * var(--spread))) scale(var(--scale));
+    transition: transform 0.9s var(--ease-out);
+    z-index: 1;
+  }
+  .fan-card.front { --scale: 1; z-index: 3; }
+  /* Back cards show only photo and stamp, so their quotes don't peek out behind the front card. */
+  .fan-card:not(.front) :global(.back) { visibility: hidden; }
+  .fan:hover .fan-card, .fan:focus-visible .fan-card { --spread: 1.35; }
+  .fan:hover .fan-card.front, .fan:focus-visible .fan-card.front { --lift: -4%; }
+  @media (max-width: 47.99rem) { .fan { height: 32rem; } .fan-card { width: min(58vw, 14rem); } }
+
   /* Hero */
   .hero { position: relative; min-height: 100svh; display: grid; overflow: hidden; }
   .hero-media { position: absolute; inset: 0; }
   /* Incoming slide fades in on top; the outgoing one stays opaque underneath until it's covered. */
   .slide { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity 0s 1.4s; }
   .slide.is-active { z-index: 1; opacity: 1; transition: opacity 1.4s var(--ease-in-out); }
-  .slide img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; transform: scale(1.08); transition: transform 0s 1.4s; }
-  .slide.is-active img { transform: scale(1); transition: transform 6s linear; }
+  /* An animation, not a transition, so Pause can freeze the zoom together with the progress bar. */
+  .slide img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
+  .slide.is-active img { animation: hero-zoom 6s linear forwards; }
+  .hero.is-paused .slide.is-active img, :global(html.intro) .slide.is-active img { animation-play-state: paused; }
+  @keyframes hero-zoom { from { transform: scale(1.08); } }
   .hero-media::after {
     content: ''; position: absolute; inset: 0; z-index: 2;
     background:
@@ -238,7 +297,7 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
   @media (prefers-reduced-motion: reduce) {
     .dot[aria-current] span::after { animation: none; transform: scaleX(1); }
     .pause { display: none; }
-    .slide.is-active img { transform: none; }
+    .slide.is-active img { animation: none; }
   }
   .scroll-cue { position: relative; padding-right: 1.25rem; }
   .scroll-cue::after {

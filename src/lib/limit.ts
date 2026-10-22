@@ -24,7 +24,5 @@ export function limiter(name: string, max: number, windowMs: number) {
   };
 }
 
-// 5 wrong passwords per IP, then locked for 15 minutes.
-export const loginLimit = limiter('login', 5, 15 * 60 * 1000);
 // Generous: students on campus Wi-Fi share one IP.
 export const applyLimit = limiter('apply', 30, 15 * 60 * 1000);

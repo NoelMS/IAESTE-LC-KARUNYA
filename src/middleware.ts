@@ -1,20 +1,24 @@
 import { defineMiddleware } from 'astro:middleware';
-import { canAccess, cookieName, portfolios, roleFromToken, type Portfolio } from './lib/auth';
+import { canAccess, emailFromSession, portfolios, sessionCookie, type Member, type Portfolio } from './lib/auth';
+import { db } from './lib/db';
 
 export const onRequest = defineMiddleware(async (ctx, next) => {
-  const path = ctx.url.pathname.replace(/\/$/, '');
+  const path = ctx.url.pathname.replace(/\/$/, '') || '/';
   if (!path.startsWith('/portal')) return next();
 
-  const role = roleFromToken(ctx.cookies.get(cookieName)?.value);
-  ctx.locals.role = role;
-  const open = path === '/portal/login' || path === '/portal/logout';
+  // Looked up on every request, so removing a member or changing a role takes effect immediately.
+  const email = emailFromSession(ctx.cookies.get(sessionCookie)?.value);
+  const member = email ? await db().prepare('SELECT * FROM members WHERE email = ?').bind(email).first<Member>() : null;
+  ctx.locals.member = member;
+
+  const open = path === '/portal/login' || path === '/portal/logout' || path.startsWith('/portal/auth/');
   const portfolio = path.split('/')[2] as Portfolio | undefined;
 
   let res: Response;
   if (open) res = await next();
-  else if (!role) res = ctx.redirect('/portal/login');
+  else if (!member) res = ctx.redirect(`/portal/login?next=${encodeURIComponent(path + ctx.url.search)}`);
   // Wrong portfolio: plain 404, as for a page that doesn't exist, so nothing is revealed.
-  else if (portfolio && portfolios.includes(portfolio) && !canAccess(role, portfolio)) res = new Response('Not found', { status: 404 });
+  else if (portfolio && portfolios.includes(portfolio) && !canAccess(member.role, portfolio)) res = new Response('Not found', { status: 404 });
   else res = await next();
 
   res.headers.set('X-Robots-Tag', 'noindex, nofollow');
