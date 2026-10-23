@@ -46,7 +46,7 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
     </ul>
   </section>
 
-  <section class="section container cols-2" aria-labelledby="guides">
+  <section class="block container cols-2" aria-labelledby="guides">
     <h2 id="guides" class="h2">Guides</h2>
     <ul class="rows" data-reveal="stagger">
       {guides.map((g) => (
@@ -55,7 +55,7 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
     </ul>
   </section>
 
-  <section class="section container cols-2" aria-labelledby="faq">
+  <section class="block last container cols-2" aria-labelledby="faq">
     <h2 id="faq" class="h2">Questions</h2>
     <div class="rows" data-reveal="stagger">
       {faqs.map((f) => (
@@ -77,6 +77,10 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
   .drive-steps { display: grid; gap: var(--s-3); margin-top: var(--s-3); }
   .drive-steps li { display: flex; gap: var(--s-4); align-items: baseline; padding-bottom: var(--s-3); border-bottom: 1px solid var(--line-ink); }
   .drive-steps .index { color: var(--on-ink-muted); }
+
+  /* News, Guides and Questions are short lists: keep them close together. */
+  .block { padding-top: clamp(3rem, 6vw, 5rem); }
+  .last { padding-bottom: var(--section); }
 
   .item { display: grid; gap: var(--s-2); }
   .title { font-family: var(--font-display); font-size: var(--fs-md); letter-spacing: -0.015em; transition: color var(--dur-fast); }

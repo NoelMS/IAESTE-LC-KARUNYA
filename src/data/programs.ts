@@ -2,7 +2,6 @@ import type { ImageMetadata } from 'astro';
 import incomingCard from '../assets/incoming/incominCard.jpeg';
 import incomingPage from '../assets/incoming/in2.jpeg';
 import cultureCard from '../assets/Culture/culturalProgrammesCard.jpeg';
-import culturePage from '../assets/Culture/WhatsApp Image 2026-10-22 at 22.36.36.jpeg';
 import outgoingCard from '../assets/outgoingCard.jpeg';
 import outgoingPage from '../assets/ogpage/WhatsApp Image 2026-10-06 at 11.06.24.jpeg';
 
@@ -72,8 +71,6 @@ export const programs: Program[] = [
     summary: 'Weekend trips, shared meals and city nights that make a work placement feel like home.',
     image: cultureCard,
     imageAlt: 'Karunya committee members in traditional Indian clothes posing together at a cultural evening.',
-    pageImage: culturePage,
-    pageImageAlt: 'A group selfie of smiling committee members dressed up for a cultural night.',
     facts: [
       { label: 'Format', value: 'Events' },
       { label: 'Open to', value: 'Interns' },
