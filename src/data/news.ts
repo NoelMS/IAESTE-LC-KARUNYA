@@ -7,7 +7,6 @@ export const news: Post[] = [
   { title: 'Applications for the 2027 exchange cycle open in October', date: '2026-09-18', category: 'Announcement', href: '/get-involved' },
   { title: 'Hosting our largest summer cohort of international trainees', date: '2026-08-02', category: 'Story', href: '/impact' },
   { title: 'Five things we wish we knew before our first internship abroad', date: '2026-06-21', category: 'Guide', href: '/resources' },
-  { title: 'New research partnership with regional manufacturing firms', date: '2026-04-10', category: 'Partnerships', href: '/programs/industry-partnerships' },
 ];
 
 export const guides = [

@@ -37,6 +37,31 @@ export function checkIdToken(idToken: string | undefined, clientId: string, now 
   return { email, name: String(c.name ?? email) };
 }
 
+// ---------- applicant details (apply form) ----------
+
+export type ApplicantInput = { phone: string; attendance: string; passportExpiry: string; nationality: string };
+export type Applicant = { phone: string; attendance: number; passportExpiry: string; nationality: string };
+
+/** Contact number, class attendance, passport expiry and nationality. `today` is YYYY-MM-DD. */
+export function checkApplicant(input: ApplicantInput, today: string): { value?: Applicant; errors: string[] } {
+  const errors: string[] = [];
+  const phone = input.phone.trim().replace(/[\s()-]/g, '');
+  if (!/^\+?\d{10,15}$/.test(phone)) errors.push('Enter a valid contact number with 10 to 15 digits, for example +91 98765 43210.');
+
+  const attendance = Number(input.attendance.trim().replace(/%$/, ''));
+  if (!input.attendance.trim() || !Number.isFinite(attendance) || attendance < 0 || attendance > 100)
+    errors.push('Enter your class attendance as a percentage between 0 and 100.');
+
+  const expiry = input.passportExpiry.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) || Number.isNaN(Date.parse(expiry))) errors.push('Enter your passport expiry date.');
+  else if (expiry <= today) errors.push('Your passport has expired. Renew it before applying.');
+
+  const nationality = input.nationality.trim().replace(/\s+/g, ' ');
+  if (!/^[\p{L} .'-]{2,60}$/u.test(nationality)) errors.push('Enter the nationality shown on your passport, for example Indian.');
+
+  return errors.length ? { errors } : { value: { phone, attendance: Math.round(attendance * 10) / 10, passportExpiry: expiry, nationality }, errors };
+}
+
 // ---------- spreadsheet import ----------
 
 export type MemberRow = { email: string; name: string; reg: string; role: Role | null };

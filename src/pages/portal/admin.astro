@@ -316,13 +316,18 @@ const zipJob = (o: Offer, list: Application[]) =>
                 {list.length === 0 ? <p class="muted">No applications yet.</p> : (
                   <div class="table-wrap">
                     <table>
-                      <thead><tr><th>Name</th><th>Register no.</th><th>Email</th><th>Submitted</th><th>Documents</th><th>Proof of work</th><th>Selection</th></tr></thead>
+                      <thead><tr><th>Name</th><th>Register no.</th><th>Contact</th><th>Attendance</th><th>Passport</th><th>Submitted</th><th>Documents</th><th>Proof of work</th><th>Selection</th></tr></thead>
                       <tbody>
                         {list.map((a) => (
                           <tr class={a.selected ? 'picked' : ''}>
                             <td>{a.name}</td>
                             <td>{a.register_number}</td>
-                            <td><a class="link" href={`mailto:${a.email}`}>{a.email}</a></td>
+                            <td class="contact">
+                              <a class="link" href={`mailto:${a.email}`}>{a.email}</a>
+                              {a.phone && <a class="link" href={`tel:${a.phone}`}>{a.phone}</a>}
+                            </td>
+                            <td>{a.attendance != null ? `${a.attendance}%` : <span class="muted">—</span>}</td>
+                            <td>{a.passport_expiry ? <>{a.nationality}<br /><span class="muted">Valid to {fmtDate(a.passport_expiry)}</span></> : <span class="muted">—</span>}</td>
                             <td>{fmtDate(a.created_at.slice(0, 10))}</td>
                             <td class="docs">
                               <a class="link" href={`/portal/admin/file?id=${a.id}&doc=factsheet`}>Factsheet ↓</a>
@@ -500,6 +505,7 @@ const zipJob = (o: Offer, list: Application[]) =>
   th { text-align: left; font-weight: 500; color: var(--muted); }
   th, td { padding: var(--s-3) var(--s-4) var(--s-3) 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
   .docs, .proof { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
+  .contact { display: grid; gap: var(--s-1); }
   .pick { font: inherit; font-size: var(--fs-sm); color: var(--accent); cursor: pointer; }
   .picked td { background: #2e7d4f14; }
   .picked .pick { color: #2e7d4f; }

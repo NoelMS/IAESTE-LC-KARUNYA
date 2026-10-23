@@ -1,0 +1,177 @@
+---
+import { Image } from 'astro:assets';
+import { drive } from '../data/drive';
+---
+
+<div class="pass-wrap" data-pass>
+  <article class="pass" aria-label={`${drive.name} boarding pass`}>
+    <div class="main">
+      <header class="band">
+        <span class="brand"><img src="/logo-mark.png" alt="" width="22" height="22" /> IAESTE LC Karunya</span>
+        <span>Boarding pass</span>
+      </header>
+
+      <div class="route">
+        <div class="port">
+          <span class="code">CBE</span>
+          <span class="city">Coimbatore</span>
+        </div>
+        <div class="flight" aria-hidden="true">
+          <span class="dots"></span>
+          <svg class="jet" viewBox="0 0 34 32"><path d="M31 16c0-1-1-1.5-3-1.5h-9L13 4h-2.5L14 14.5H7l-2.5-4h-2L4 16l-1.5 5.5h2l2.5-4h7L10.5 28H13l6-10.5h9c2 0 3-.5 3-1.5z" /></svg>
+        </div>
+        <div class="port to">
+          <span class="code">WLD</span>
+          <span class="city">80+ countries</span>
+        </div>
+      </div>
+
+      <dl class="fields">
+        <div><dt>Passenger</dt><dd>You</dd></div>
+        <div><dt>Flight</dt><dd>{drive.flight}</dd></div>
+        <div><dt>Gate</dt><dd>Karunya</dd></div>
+        <div><dt>Class</dt><dd>Member</dd></div>
+        <div class="wide"><dt>Status</dt><dd class="status"><span class="pulse" aria-hidden="true"></span> Boarding now</dd></div>
+      </dl>
+
+      <div class="barcode" aria-hidden="true">
+        <span class="bars"></span>
+        <span class="serial">IAESTE · LCK · {drive.flight} · 0001</span>
+      </div>
+    </div>
+
+    <div class="stub">
+      <p class="stub-label">Scan to join</p>
+      <div class="qr">
+        {drive.qr
+          ? <Image src={drive.qr} alt={`QR code to join ${drive.name}`} widths={[240, 480]} sizes="12rem" />
+          : <span class="qr-missing">QR code<br />goes here</span>}
+      </div>
+      <p class="stub-name">{drive.name}</p>
+      {drive.link && <a class="btn register" href={drive.link} target="_blank" rel="noopener">Register <span class="arrow" aria-hidden="true">→</span></a>}
+    </div>
+
+    <span class="shine" aria-hidden="true"></span>
+  </article>
+</div>
+
+<script>
+  // 3D tilt + holographic sheen that follow the pointer (mouse/trackpad only, motion allowed).
+  document.addEventListener('astro:page-load', () => {
+    if (!matchMedia('(hover: hover) and (pointer: fine)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.querySelectorAll<HTMLElement>('[data-pass]').forEach((wrap) => {
+      const pass = wrap.querySelector<HTMLElement>('.pass')!;
+      wrap.addEventListener('pointermove', (e) => {
+        const r = pass.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+        pass.style.setProperty('--ry', `${(x - 0.5) * 12}deg`);
+        pass.style.setProperty('--rx', `${(0.5 - y) * 9}deg`);
+        pass.style.setProperty('--mx', `${x * 100}%`);
+        pass.style.setProperty('--my', `${y * 100}%`);
+      });
+      wrap.addEventListener('pointerleave', () => ['--rx', '--ry', '--mx', '--my'].forEach((p) => pass.style.removeProperty(p)));
+    });
+  });
+</script>
+
+<style>
+  .pass-wrap { perspective: 1400px; }
+  .pass {
+    --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 50%;
+    --paper: #fbfaf6; --notch: var(--ink); --stub-w: 14rem;
+    position: relative; display: grid; grid-template-columns: 1fr var(--stub-w);
+    border-radius: 20px; background: var(--paper); color: var(--text); overflow: hidden;
+    transform: rotateX(var(--rx)) rotateY(var(--ry)); transform-style: preserve-3d;
+    transition: transform 0.6s var(--ease-out), box-shadow 0.6s var(--ease-out);
+    box-shadow: 0 50px 90px -40px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.06);
+  }
+  .pass-wrap:hover .pass { transition-duration: 0.15s; box-shadow: 0 60px 110px -40px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(255 255 255 / 0.08); }
+
+  .main { display: grid; gap: var(--s-6); padding-bottom: var(--s-5); }
+  .band {
+    display: flex; justify-content: space-between; align-items: center; gap: var(--s-4);
+    padding: var(--s-4) var(--s-6); background: var(--accent); color: #fff;
+    font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase;
+  }
+  .brand { display: inline-flex; align-items: center; gap: var(--s-2); }
+  .brand img { filter: brightness(0) invert(1); }
+
+  .route { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s-5); padding-inline: var(--s-6); }
+  .port { display: grid; gap: var(--s-1); }
+  .port.to { text-align: right; }
+  .code { font-family: var(--font-display); font-size: clamp(2rem, 1.3rem + 1.8vw, 3.2rem); font-weight: 600; line-height: 0.9; letter-spacing: -0.04em; }
+  .city { font-size: var(--fs-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .flight { position: relative; height: 2rem; min-width: 5rem; }
+  .dots { position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dotted rgb(17 17 17 / 0.35); }
+  .jet { position: absolute; top: 50%; left: 0; width: 1.75rem; translate: 0 -50%; fill: var(--accent); animation: fly 4.5s var(--ease-in-out) infinite; }
+  @keyframes fly {
+    0% { left: 0; opacity: 0; }
+    12% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { left: calc(100% - 1.75rem); opacity: 0; }
+  }
+
+  .fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-4) var(--s-5); padding-inline: var(--s-6); }
+  .fields dt { font-size: 0.6875rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  .fields .wide { grid-column: span 2; }
+  .fields dd { margin-top: 0.15rem; font-family: var(--font-display); font-size: var(--fs-md); font-weight: 500; letter-spacing: -0.01em; }
+  .status { display: inline-flex; align-items: center; gap: var(--s-2); color: #2e7d4f; white-space: nowrap; }
+  .pulse { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 0 currentColor; animation: pulse 1.8s ease-out infinite; }
+  @keyframes pulse { to { box-shadow: 0 0 0 0.6rem transparent; } }
+
+  .barcode { display: flex; align-items: end; justify-content: space-between; gap: var(--s-5); padding-inline: var(--s-6); }
+  .bars {
+    flex: 1; max-width: 22rem; height: 2.4rem;
+    background: repeating-linear-gradient(90deg, #111 0 2px, transparent 2px 4px, #111 4px 5px, transparent 5px 8px, #111 8px 11px, transparent 11px 12px, #111 12px 13px, transparent 13px 17px);
+  }
+  .serial { font: 600 0.6875rem/1 ui-monospace, monospace; letter-spacing: 0.14em; color: var(--muted); white-space: nowrap; }
+
+  /* Tear-off stub: dashed perforation with two notches punched out of the paper. */
+  .stub {
+    position: relative; display: grid; align-content: center; justify-items: center; gap: var(--s-3);
+    padding: var(--s-6) var(--s-5); border-left: 2px dashed rgb(17 17 17 / 0.18); text-align: center;
+  }
+  .stub::before, .stub::after {
+    content: ''; position: absolute; left: -14px; width: 26px; height: 26px; border-radius: 50%; background: var(--notch);
+  }
+  .stub::before { top: -13px; }
+  .stub::after { bottom: -13px; }
+  .stub-label { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
+  .qr { width: 100%; max-width: 11rem; aspect-ratio: 1; padding: 0.6rem; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+  .qr :global(img) { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+  .qr-missing { display: grid; place-items: center; height: 100%; border: 2px dashed var(--line); border-radius: 8px; font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.12em; }
+  .stub-name { font-family: var(--font-display); font-weight: 500; }
+  .register { display: none; }
+
+  /* Holographic foil that catches the light where the pointer is. */
+  .shine {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: soft-light;
+    background:
+      radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / 0.9), transparent 38%),
+      linear-gradient(115deg, transparent 20%, rgb(255 80 180 / 0.45) 38%, rgb(80 220 255 / 0.45) 52%, rgb(255 230 90 / 0.4) 66%, transparent 80%);
+    background-size: 100% 100%, 250% 250%;
+    background-position: 0 0, var(--mx) var(--my);
+    transition: opacity 0.4s var(--ease-out);
+  }
+  .pass-wrap:hover .shine { opacity: 0.75; }
+
+  /* Phones: stub tears off the bottom instead of the side, and gets a Register button. */
+  @media (max-width: 47.99rem) {
+    .pass { grid-template-columns: 1fr; }
+    .fields { grid-template-columns: repeat(2, 1fr); }
+    .band { padding-inline: var(--s-5); }
+    .route, .fields, .barcode { padding-inline: var(--s-5); }
+    .stub { border-left: 0; border-top: 2px dashed rgb(17 17 17 / 0.18); }
+    .stub::before, .stub::after { top: -14px; bottom: auto; }
+    .stub::before { left: -13px; }
+    .stub::after { left: auto; right: -13px; }
+    .register { display: inline-flex; }
+  }
+  @media (pointer: coarse) { .register { display: inline-flex; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .jet { animation: none; left: calc(50% - 0.875rem); }
+    .pulse { animation: none; }
+    .pass { transform: none; }
+  }
+</style>

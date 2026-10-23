@@ -2,8 +2,6 @@ import type { ImageMetadata } from 'astro';
 import incomingCard from '../assets/incoming/incominCard.jpeg';
 import incomingPage from '../assets/incoming/in2.jpeg';
 import culture from '../assets/work-culture.jpg';
-import site from '../assets/work-site.jpg';
-import campus from '../assets/campus.jpg';
 import outgoingCard from '../assets/outgoingCard.jpeg';
 import outgoingPage from '../assets/ogpage/WhatsApp Image 2026-10-06 at 11.06.24.jpeg';
 
@@ -66,24 +64,6 @@ export const programs: Program[] = [
     ],
   },
   {
-    slug: 'industry-partnerships',
-    title: 'Industry Partnerships',
-    year: '2025',
-    category: 'Partnerships',
-    summary: 'We work with companies and labs in the region to create internships for international students.',
-    image: site,
-    imageAlt: 'A trainee and a senior engineer reviewing drawings on a construction site.',
-    facts: [
-      { label: 'Partners', value: 'Industry, research, academia' },
-      { label: 'Cost to host', value: 'Trainee stipend only' },
-      { label: 'Commitment', value: 'From 6 weeks' },
-    ],
-    body: [
-      'Hosting a trainee gives an organization motivated, pre-screened talent and a direct line to a global network of universities.',
-      'We handle the selection, paperwork and logistics. Partners define the role and supervise the work.',
-    ],
-  },
-  {
     slug: 'cultural-programme',
     title: 'Cultural Programme',
     year: '2025',
@@ -99,24 +79,6 @@ export const programs: Program[] = [
     body: [
       'The internship is the reason trainees come. The people are the reason they remember it.',
       'Our cultural programme pairs every trainee with local members and fills weekends with trips to the Nilgiris, festivals and meals across the city.',
-    ],
-  },
-  {
-    slug: 'career-readiness',
-    title: 'Career Readiness',
-    year: '2025',
-    category: 'Education',
-    summary: 'Workshops on CVs, interviews and working across cultures, open to every Karunya student.',
-    image: campus,
-    imageAlt: 'Students walking along a tree-lined campus path beneath misty hills.',
-    facts: [
-      { label: 'Format', value: 'Workshops & mentoring' },
-      { label: 'Open to', value: 'All Karunya students' },
-      { label: 'Frequency', value: 'Monthly during term' },
-    ],
-    body: [
-      'Many students are ready for an international internship long before they believe they are. Our workshops close that gap.',
-      'Alumni who have completed exchanges run sessions on applications, technical interviews and adapting to a new workplace.',
     ],
   },
 ];

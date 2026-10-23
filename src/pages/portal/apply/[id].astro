@@ -3,9 +3,10 @@ export const prerender = false;
 import Layout from '../../../layouts/Layout.astro';
 import PageIntro from '../../../components/PageIntro.astro';
 import PortalNav from '../../../components/PortalNav.astro';
-import { applicationsToday, dailyApplicationCap, db, esc, files, fmtDate, isAccepting, isUnique, storageCap, storageUsed, weeks, type Offer } from '../../../lib/db';
+import { applicationsToday, dailyApplicationCap, db, esc, files, fmtDate, isAccepting, isUnique, storageCap, storageUsed, todayIST, weeks, type Offer } from '../../../lib/db';
 import { docKind, marksheetKind, maxLinksText, maxUpload, mime, parseLinks, type Kind } from '../../../lib/files';
 import { applyLimit } from '../../../lib/limit';
+import { checkApplicant } from '../../../lib/members';
 
 const member = Astro.locals.member!;
 const { id = '' } = Astro.params;
@@ -16,7 +17,13 @@ if (!offer) return Astro.rewrite('/404');
 const accepting = isAccepting(offer);
 const already = await db().prepare('SELECT created_at FROM applications WHERE offer_id = ? AND email = ?').bind(offer.id, member.email).first<{ created_at: string }>();
 const errors: string[] = [];
-const values = { reg: member.register_number, links: '' };
+// Prefill personal details from the student's previous application, if any.
+const last = await db().prepare('SELECT phone, attendance, passport_expiry, nationality FROM applications WHERE email = ? ORDER BY created_at DESC LIMIT 1')
+  .bind(member.email).first<{ phone: string; attendance: number | null; passport_expiry: string; nationality: string }>();
+const values = {
+  reg: member.register_number, links: '',
+  phone: last?.phone ?? '', attendance: last?.attendance?.toString() ?? '', passportExpiry: last?.passport_expiry ?? '', nationality: last?.nationality || 'Indian',
+};
 let done = false;
 
 // Server side only checks what's cheap: the document rules run in the browser before upload.
@@ -39,8 +46,14 @@ if (Astro.request.method === 'POST' && accepting && !already) {
     const form = await Astro.request.formData();
     values.reg = String(form.get('reg') ?? '').trim().toUpperCase();
     values.links = String(form.get('links') ?? '').slice(0, maxLinksText);
+    values.phone = String(form.get('phone') ?? '').slice(0, 30);
+    values.attendance = String(form.get('attendance') ?? '').slice(0, 10);
+    values.passportExpiry = String(form.get('passport_expiry') ?? '').slice(0, 10);
+    values.nationality = String(form.get('nationality') ?? '').slice(0, 80);
 
     if (!/^[A-Z0-9]{6,15}$/.test(values.reg)) errors.push('Enter a valid register number, for example URK21CS1234.');
+    const details = checkApplicant(values, todayIST());
+    errors.push(...details.errors);
     const { links, error: linkError } = parseLinks(values.links);
     if (linkError) errors.push(linkError);
     const factsheet = await load(form.get('factsheet'), 'Factsheet', docKind, 'a Word (.docx) or PDF file');
@@ -57,14 +70,15 @@ if (Astro.request.method === 'POST' && accepting && !already) {
       }
     }
 
-    if (!errors.length && uploads) {
+    if (!errors.length && uploads && details.value) {
+      const d = details.value;
       const appId = crypto.randomUUID();
       const keyOf = (name: keyof typeof uploads) => `applications/${offer.id}/${values.reg}-${appId}-${name}.${uploads[name].kind}`;
       const keys = { factsheet: keyOf('factsheet'), pul: keyOf('pul'), marksheet: keyOf('marksheet') };
       try {
         await db().prepare(
-          'INSERT INTO applications (id, offer_id, name, register_number, email, links, factsheet_key, pul_key, marksheet_key, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        ).bind(appId, offer.id, member.name, values.reg, member.email, links.join('\n'), keys.factsheet, keys.pul, keys.marksheet, bytes).run();
+          'INSERT INTO applications (id, offer_id, name, register_number, email, phone, attendance, passport_expiry, nationality, links, factsheet_key, pul_key, marksheet_key, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ).bind(appId, offer.id, member.name, values.reg, member.email, d.phone, d.attendance, d.passportExpiry, d.nationality, links.join('\n'), keys.factsheet, keys.pul, keys.marksheet, bytes).run();
         try {
           await Promise.all(
             (Object.keys(keys) as (keyof typeof keys)[]).map((k) => files().put(keys[k], uploads[k].bytes, { metadata: { type: mime[uploads[k].kind] } })),
@@ -142,6 +156,14 @@ const rules = JSON.stringify({ offer_number: offer.offer_number, country: offer.
           )}
           <p class="muted">Applying as <strong>{member.name}</strong> ({member.email})</p>
           <label class="field"><span>Register number</span><input name="reg" placeholder="URK21CS1234" maxlength="15" pattern="[A-Za-z0-9]{6,15}" required value={values.reg} /></label>
+          <div class="pair">
+            <label class="field"><span>Contact number</span><input name="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" maxlength="20" pattern="[+]?[0-9 ()\-]{10,20}" required value={values.phone} /></label>
+            <label class="field"><span>Class attendance (%)</span><input name="attendance" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="85" required value={values.attendance} /></label>
+          </div>
+          <div class="pair">
+            <label class="field"><span>Passport expiry date</span><input name="passport_expiry" type="date" min={todayIST()} required value={values.passportExpiry} /></label>
+            <label class="field"><span>Passport nationality</span><input name="nationality" autocomplete="country-name" placeholder="Indian" maxlength="60" required value={values.nationality} /></label>
+          </div>
           <div class="field">
             <label for="factsheet"><span>Factsheet (.docx or PDF, max 2 MB)</span></label>
             <input id="factsheet" name="factsheet" type="file" accept=".docx,.pdf" required data-doc="factsheet" aria-describedby="factsheet-result" />
@@ -254,6 +276,7 @@ const rules = JSON.stringify({ offer_number: offer.offer_number, country: offer.
   .facts > div { display: grid; gap: var(--s-2); }
   .facts dd { font-size: var(--fs-md); }
   .desc { white-space: pre-line; max-width: var(--measure); }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--s-5); }
   .downloads { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-5); }
   .field label span { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
   .result { font-size: var(--fs-sm); color: var(--muted); }

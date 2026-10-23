@@ -3,7 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkFactsheet, checkPul, field, parseWeeks, readDoc, readMark, regionalLanguages } from './verify.ts';
 import { marksheetKind, parseLinks } from './files.ts';
-import { checkIdToken, home, readMembers, safeNext } from './members.ts';
+import { checkApplicant, checkIdToken, home, readMembers, safeNext } from './members.ts';
+
+// Applicant details: phone digits, attendance %, passport not expired, nationality letters.
+const ok = checkApplicant({ phone: '+91 98765-43210', attendance: '87.5%', passportExpiry: '2030-01-31', nationality: ' Indian ' }, '2026-10-23');
+assert.deepEqual(ok.value, { phone: '+919876543210', attendance: 87.5, passportExpiry: '2030-01-31', nationality: 'Indian' });
+assert.equal(checkApplicant({ phone: '12345', attendance: '87', passportExpiry: '2030-01-31', nationality: 'Indian' }, '2026-10-23').errors.length, 1);
+assert.equal(checkApplicant({ phone: '9876543210', attendance: '120', passportExpiry: '2030-01-31', nationality: 'Indian' }, '2026-10-23').errors.length, 1);
+assert.ok(checkApplicant({ phone: '9876543210', attendance: '80', passportExpiry: '2026-10-01', nationality: 'Indian' }, '2026-10-23').errors[0].includes('expired'));
+assert.equal(checkApplicant({ phone: '9876543210', attendance: '80', passportExpiry: '2030-01-31', nationality: 'Indian123' }, '2026-10-23').errors.length, 1);
 
 // Google ID token claims: only verified @karunya.edu.in Workspace accounts, for this app, not expired.
 const idToken = (claims: object) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;

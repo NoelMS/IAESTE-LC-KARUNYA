@@ -201,7 +201,8 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
 
   // The active dot's fill animation is the timer: `animationend` advances, pausing freezes bar and clock together.
   function heroSlider() {
-    const hero = document.querySelector<HTMLElement>('.hero');
+    // This script stays loaded after leaving the home page, so only run where the slider actually exists.
+    const hero = document.querySelector<HTMLElement>('.hero:has(.slide)');
     if (!hero) return;
     const slides = [...hero.querySelectorAll<HTMLElement>('.slide')];
     const dots = [...hero.querySelectorAll<HTMLButtonElement>('.dot')];

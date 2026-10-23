@@ -1,13 +1,36 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import PageIntro from '../components/PageIntro.astro';
+import Marquee from '../components/Marquee.astro';
+import BoardingPass from '../components/BoardingPass.astro';
 import { news, guides, faqs } from '../data/news';
+import { drive, showPass } from '../data/drive';
 
 const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 ---
 
 <Layout title="Resources" description="News, guides and answers for students and employers.">
   <PageIntro label="Resources" title="News, guides and answers." />
+
+  {drive.open && <Marquee words={[`${drive.name}.`, 'Now open.']} />}
+
+  {showPass && (
+    <section class="section drive" data-theme="dark" aria-labelledby="drive-title">
+      <div class="container drive-grid">
+        <div class="drive-copy">
+          <p class="label">{drive.name}</p>
+          <h2 id="drive-title" class="h1" data-reveal="lines">Your boarding pass to the world.</h2>
+          <p class="lede">Join IAESTE LC Karunya: first access to paid internships abroad, hosting trainees from over 80 countries, and a seat on the committee that runs it all.</p>
+          <ol class="drive-steps" data-reveal="stagger">
+            <li><span class="index">01</span> Scan the code on your pass</li>
+            <li><span class="index">02</span> Fill in the short form</li>
+            <li><span class="index">03</span> Welcome aboard. We'll be in touch</li>
+          </ol>
+        </div>
+        <div data-reveal><BoardingPass /></div>
+      </div>
+    </section>
+  )}
 
   <section class="container cols-2" aria-labelledby="news">
     <h2 id="news" class="h2">News</h2>
@@ -46,6 +69,15 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
 </Layout>
 
 <style>
+  .drive { margin-bottom: var(--section); }
+  .drive-grid { display: grid; gap: var(--s-8); align-items: center; }
+  @media (min-width: 64rem) { .drive-grid { grid-template-columns: 4fr 7fr; } }
+  .drive-copy { display: grid; gap: var(--s-5); }
+  .drive .lede { color: var(--on-ink-muted); }
+  .drive-steps { display: grid; gap: var(--s-3); margin-top: var(--s-3); }
+  .drive-steps li { display: flex; gap: var(--s-4); align-items: baseline; padding-bottom: var(--s-3); border-bottom: 1px solid var(--line-ink); }
+  .drive-steps .index { color: var(--on-ink-muted); }
+
   .item { display: grid; gap: var(--s-2); }
   .title { font-family: var(--font-display); font-size: var(--fs-md); letter-spacing: -0.015em; transition: color var(--dur-fast); }
   .item:hover .title { color: var(--accent); }

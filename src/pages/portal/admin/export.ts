@@ -18,8 +18,12 @@ export const GET: APIRoute = async ({ url }) => {
 
   const ist = (t: string) => new Date(Date.parse(t) + 5.5 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
   const rows = [
-    ['Offer number', 'Country', 'Employer', 'Field', 'Name', 'Register number', 'Email', 'Proof of work links', 'Applied on (IST)', 'Selected'],
-    ...results.map((a) => [offer.offer_number, offer.country, offer.company, offer.field, a.name, a.register_number, a.email, a.links.split('\n').join(' '), ist(a.created_at), a.selected ? 'Yes' : 'No']),
+    ['Offer number', 'Country', 'Employer', 'Field', 'Name', 'Register number', 'Email', 'Contact number', 'Class attendance (%)', 'Passport expiry', 'Passport nationality', 'Proof of work links', 'Applied on (IST)', 'Selected'],
+    ...results.map((a) => [
+      offer.offer_number, offer.country, offer.company, offer.field, a.name, a.register_number, a.email,
+      a.phone, a.attendance ?? '', a.passport_expiry, a.nationality,
+      a.links.split('\n').join(' '), ist(a.created_at), a.selected ? 'Yes' : 'No',
+    ]),
   ];
   const csv = '\uFEFF' + rows.map((r) => r.map(cell).join(',')).join('\r\n'); // BOM so Excel reads UTF-8 names correctly
 

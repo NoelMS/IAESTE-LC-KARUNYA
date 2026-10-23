@@ -12,7 +12,7 @@ const countries = [...new Set(testimonials.map((t) => t.country))];
 ---
 
 <Layout title="Testimonials" description="IAESTE internships in the words of the trainees who lived them: Karunya students abroad and international trainees at Karunya.">
-  <div class="hero" data-theme="dark">
+  <div class="story-hero" data-theme="dark">
     <video class="hero-loop" src={highlight.loop} poster={highlight.poster.src} muted loop playsinline autoplay preload="metadata" aria-hidden="true" data-loop></video>
     <PageIntro
       label="Testimonials"
@@ -221,11 +221,11 @@ const countries = [...new Set(testimonials.map((t) => t.country))];
   .section-tight { padding-bottom: var(--section); }
 
   /* Title over the silent highlight loop */
-  .hero { position: relative; overflow: hidden; background: var(--ink); }
+  .story-hero { position: relative; overflow: hidden; background: var(--ink); }
   .hero-loop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.42; }
-  .hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(15 15 14 / 0.85) 0%, rgb(15 15 14 / 0.35) 70%), linear-gradient(0deg, var(--ink) 0%, transparent 35%); pointer-events: none; }
-  .hero > :global(.intro) { position: relative; z-index: 1; min-height: 78svh; }
-  .hero :global(.lede) { color: rgb(242 241 236 / 0.82); }
+  .story-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(15 15 14 / 0.85) 0%, rgb(15 15 14 / 0.35) 70%), linear-gradient(0deg, var(--ink) 0%, transparent 35%); pointer-events: none; }
+  .story-hero > :global(.intro) { position: relative; z-index: 1; min-height: 78svh; }
+  .story-hero :global(.lede) { color: rgb(242 241 236 / 0.82); }
   .hero-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-6); margin-top: var(--s-3); }
   .hero-foot .index { color: var(--on-ink-muted); }
   .hero-foot .btn { gap: var(--s-2); }

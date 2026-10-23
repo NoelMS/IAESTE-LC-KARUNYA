@@ -4,7 +4,7 @@ const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const current = (href: string) => (path === href || path.startsWith(href + '/') ? 'page' : undefined);
 ---
 
-<header class="header" data-header data-tone="light">
+<header class="header" data-header>
   <div class="bar container">
     <a href="/" class="brand" aria-label={`${site.name}, home`}>
       <span class="logo-mark" aria-hidden="true"></span>
@@ -49,13 +49,10 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
     const main = document.getElementById('main')!;
     let ticking = false;
 
-    // Tone follows whatever is under the header, including clipped/animated media.
+    // The header is always the light, frosted bar; scrolling only makes it more compact.
     const update = () => {
       ticking = false;
       header.classList.toggle('is-compact', scrollY > 24);
-      const y = header.offsetHeight / 2;
-      const under = document.elementsFromPoint(innerWidth / 2, y).find((n) => !header.contains(n) && n.id !== 'cursor');
-      header.dataset.tone = under?.closest('[data-theme="dark"]') ? 'dark' : 'light';
     };
     let settle: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
@@ -83,7 +80,6 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
     addEventListener('keydown', onKey);
     btn.addEventListener('click', onBtn);
     update();
-    setTimeout(update, 1600); // after intro / hero settle
 
     off = () => {
       removeEventListener('scroll', onScroll);
@@ -105,7 +101,6 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
     color: var(--fg);
     transition: color var(--dur-base) var(--ease-out);
   }
-  .header[data-tone='dark'] { --fg: var(--on-ink); --glass: rgb(15 15 14 / 0.72); }
   .header.menu-open { --fg: var(--on-ink); }
 
   .bar {
@@ -117,7 +112,7 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
   .bar::before {
     content: ''; position: absolute; inset: 0; z-index: -1;
     background: var(--glass); backdrop-filter: blur(14px) saturate(1.4);
-    opacity: 0; transition: opacity var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out);
+    opacity: 1; transition: opacity var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out);
     max-width: none; left: 50%; width: 100vw; transform: translateX(-50%);
   }
   .bar::after {
@@ -126,7 +121,6 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
     animation: grow linear both; animation-timeline: scroll(root);
   }
   .is-compact .bar { height: 3.75rem; }
-  .is-compact .bar::before { opacity: 1; }
   .menu-open .bar::before { opacity: 0; }
 
   .brand { display: inline-flex; align-items: center; gap: var(--s-3); margin-right: auto; font-size: var(--fs-sm); letter-spacing: -0.01em; }
@@ -143,8 +137,6 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
 
   .nav ul { display: flex; gap: var(--s-6); font-size: var(--fs-sm); }
   .cta { min-height: 2.5rem; padding-inline: var(--s-4); --btn-bg: var(--fg); --btn-fg: var(--bg); transition: background-color var(--dur-base) var(--ease-out); }
-  .header[data-tone='dark'] .cta { --btn-fg: var(--ink); }
-
   .menu-btn { display: none; align-items: center; gap: var(--s-3); min-height: 2.75rem; font-size: var(--fs-sm); }
   .burger { display: grid; gap: 5px; width: 1.25rem; }
   .burger i { display: block; height: 1.5px; background: currentColor; transition: transform var(--dur-base) var(--ease-out); }

@@ -209,7 +209,8 @@ html.motion [data-mask] { clip-path: inset(100% 0 0 0); }
 }
 /* Animate the viewport-sized root, never a full-height element: capturing <main> costs ~0.5s.
    [data-astro-transition] exists only during router navigations, so in-page transitions stay quick. */
-.header { view-transition-name: header; }
+/* No view-transition-name on the fixed header: on Back navigation Chrome can't snapshot it and aborts the whole
+   transition ("invalid state"), leaving the old page on screen with motion never re-booted. It fades with the root instead. */
 html[data-astro-transition]::view-transition-old(root) { animation: page-out 0.35s cubic-bezier(0.76, 0, 0.24, 1) both; }
 html[data-astro-transition]::view-transition-new(root) { animation: page-in 0.6s 0.05s cubic-bezier(0.16, 1, 0.3, 1) both; }
 @media (prefers-reduced-motion: reduce) {

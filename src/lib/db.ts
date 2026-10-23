@@ -21,6 +21,10 @@ export type Application = {
   name: string;
   register_number: string;
   email: string;
+  phone: string;
+  attendance: number | null; // percent
+  passport_expiry: string; // YYYY-MM-DD
+  nationality: string;
   factsheet_key: string;
   pul_key: string;
   marksheet_key: string | null;
