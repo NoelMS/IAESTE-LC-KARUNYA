@@ -4,7 +4,7 @@
 export type Post = { title: string; date: string; category: string; href: string };
 
 export const news: Post[] = [
-  { title: 'Membership Drive 2026 is live', date: '2026-10-20', category: 'Announcement', href: '/resources#drive-title' },
+  { title: 'Membership Drive 2026 is live', date: '2026-10-20', category: 'Announcement', href: '/resources' },
   { title: 'Five things we wish we knew before our first internship abroad', date: '2026-06-21', category: 'Guide', href: '/resources' },
 ];
 

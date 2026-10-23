@@ -15,7 +15,7 @@ const { p, next } = Astro.props as { p: Program; next: Program };
   <PageIntro label={`${p.category} · ${p.year}`} title={p.title} lede={p.summary} />
 
   <div class="container">
-    <Figure src={p.pageImage ?? p.image} alt={p.pageImageAlt ?? p.imageAlt} ratio="16 / 9" sizes="100vw" eager mask={false} parallax data-hero="media" />
+    <Figure src={p.pageImage ?? p.image} alt={p.pageImageAlt ?? p.imageAlt} ratio="16 / 9" sizes="100vw" eager mask={false} position={p.pagePosition} parallax={!p.pagePosition} data-hero="media" />
   </div>
 
   <section class="section container cols-2">

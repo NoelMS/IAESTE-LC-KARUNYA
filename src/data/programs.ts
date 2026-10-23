@@ -16,6 +16,8 @@ export type Program = {
   // Detail-page hero; falls back to `image`.
   pageImage?: ImageMetadata;
   pageImageAlt?: string;
+  // Where the wide detail-page crop anchors, e.g. 'top' keeps faces near the top edge. Setting it turns off the scroll zoom.
+  pagePosition?: string;
   facts: { label: string; value: string }[];
   body: string[];
 };
@@ -71,6 +73,7 @@ export const programs: Program[] = [
     summary: 'Weekend trips, shared meals and city nights that make a work placement feel like home.',
     image: cultureCard,
     imageAlt: 'Karunya committee members in traditional Indian clothes posing together at a cultural evening.',
+    pagePosition: 'top',
     facts: [
       { label: 'Format', value: 'Events' },
       { label: 'Open to', value: 'Interns' },

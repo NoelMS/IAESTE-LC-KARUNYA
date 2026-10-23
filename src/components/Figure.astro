@@ -10,10 +10,12 @@ interface Props {
   mask?: boolean;
   parallax?: boolean;
   eager?: boolean;
+  /** CSS object-position, e.g. 'top' to crop only from the bottom. */
+  position?: string;
   class?: string;
   [attr: `data-${string}`]: string | boolean | undefined;
 }
-const { src, alt, ratio = '4 / 5', sizes = '(min-width: 64rem) 50vw, 100vw', mask = true, parallax = false, eager = false, class: cls, ...rest } = Astro.props;
+const { src, alt, ratio = '4 / 5', sizes = '(min-width: 64rem) 50vw, 100vw', mask = true, parallax = false, eager = false, position, class: cls, ...rest } = Astro.props;
 ---
 
 <figure class:list={['media', cls]} style={`aspect-ratio:${ratio}`} data-mask={mask ? '' : undefined} data-parallax={parallax ? '' : undefined} {...rest}>
@@ -25,6 +27,7 @@ const { src, alt, ratio = '4 / 5', sizes = '(min-width: 64rem) 50vw, 100vw', mas
       sizes={sizes}
       loading={eager ? 'eager' : 'lazy'}
       fetchpriority={eager ? 'high' : undefined}
+      style={position ? `object-position:${position}` : undefined}
     />
   </div>
   <slot />
