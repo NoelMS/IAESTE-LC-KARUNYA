@@ -2,13 +2,13 @@
 export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
-import { db, fmtDate, todayIST, weeks, type Offer } from '../../lib/db';
+import { db, fmtDeadline, isAccepting, weeks, type Offer } from '../../lib/db';
 
 let offers: Offer[] = [];
 let failed = false;
 try {
-  const { results } = await db().prepare('SELECT * FROM offers WHERE is_open = 1 AND deadline >= ? ORDER BY deadline').bind(todayIST()).all<Offer>();
-  offers = results;
+  const { results } = await db().prepare('SELECT * FROM offers WHERE is_open = 1 ORDER BY deadline, deadline_time').all<Offer>();
+  offers = results.filter(isAccepting);
 } catch (e) {
   console.error(e);
   failed = true;
@@ -19,11 +19,11 @@ try {
   <PageIntro label="Offers" title="Internship <br />offers." lede="Open IAESTE offers for Karunya students. Pick an offer, download the two forms, fill them in, and apply through the members portal." />
 
   <section class="container section-tight" aria-labelledby="open-title">
-    <p class="label" id="open-title">Open offers</p>
+    <p class="label" id="open-title">Live offers</p>
     {failed ? (
       <p class="notice notice--error">Offers couldn't load right now. Please try again in a few minutes.</p>
     ) : offers.length === 0 ? (
-      <p class="notice">No open offers right now. New offers are posted here as soon as they're released.</p>
+      <p class="notice">No live offers right now. New offers are posted here as soon as they're released.</p>
     ) : (
       <ul class="rows offers" data-reveal="stagger">
         {offers.map((o) => (
@@ -34,7 +34,7 @@ try {
                 <span class="h2">{o.country}</span>
                 <span class="muted">{o.company} · {o.field}</span>
               </span>
-              <span class="meta muted">{weeks(o)}<br />Apply by {fmtDate(o.deadline)}</span>
+              <span class="meta muted">{weeks(o)}<br />Deadline: <strong class="due">{fmtDeadline(o)}</strong></span>
             </a>
             <a class="btn" href={`/portal/apply/${o.id}`} aria-label={`Apply for ${o.offer_number}, ${o.country}`}>Apply <span class="arrow" aria-hidden="true">→</span></a>
           </li>
@@ -79,4 +79,5 @@ try {
   .offer:hover .h2 { color: var(--accent); }
   .h2 { transition: color var(--dur-base) var(--ease-out); }
   .meta { font-size: var(--fs-sm); }
+  .due { color: var(--text); font-weight: 500; }
 </style>

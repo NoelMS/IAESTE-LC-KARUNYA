@@ -1,11 +1,11 @@
 ---
 import '@fontsource-variable/jost';
-interface Props { words?: string[] }
-const { words = ['Work.', 'Experience.', 'Discover.'] } = Astro.props;
+interface Props { words?: string[]; small?: boolean }
+const { words = ['Work.', 'Experience.', 'Discover.'], small = false } = Astro.props;
 const line = words.join(' ');
 ---
 
-<section class="marquee" aria-label={line}>
+<section class:list={['marquee', { small }]} aria-label={line}>
   <div class="track" aria-hidden="true">
     {[0, 1].map(() => (
       <p class="run">{[0, 1].map(() => words.map((w) => <span>{w}</span>))}</p>
@@ -30,6 +30,8 @@ const line = words.join(' ');
     font-weight: 450; font-size: clamp(2.25rem, 1.2rem + 4.5vw, 5.5rem);
     line-height: 1; letter-spacing: 0.01em; text-transform: uppercase; white-space: nowrap;
   }
+  .small { padding-block: clamp(1rem, 2vw, 1.75rem); }
+  .small .run span { font-size: clamp(1.75rem, 1rem + 3vw, 3.75rem); }
   @keyframes marquee { to { transform: translateX(-50%); } }
   @media (prefers-reduced-motion: reduce) {
     .track { animation: none; }

@@ -3,15 +3,16 @@ export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
-import { db, fmtDate, todayIST, weeks, type Offer } from '../../lib/db';
+import { db, fmtDate, fmtDeadline, isAccepting, weeks, type Offer } from '../../lib/db';
 
 const member = Astro.locals.member!;
-const [{ results: offers }, { results: mine }] = await Promise.all([
-  db().prepare('SELECT * FROM offers WHERE is_open = 1 AND deadline >= ? ORDER BY deadline').bind(todayIST()).all<Offer>(),
+const [{ results: all }, { results: mine }] = await Promise.all([
+  db().prepare('SELECT * FROM offers WHERE is_open = 1 ORDER BY deadline, deadline_time').all<Offer>(),
   db().prepare(
     'SELECT a.created_at, o.id, o.offer_number, o.country, o.company FROM applications a JOIN offers o ON o.id = a.offer_id WHERE a.email = ? ORDER BY a.created_at DESC',
   ).bind(member.email).all<{ created_at: string; id: string; offer_number: string; country: string; company: string }>(),
 ]);
+const offers = all.filter(isAccepting);
 const applied = new Set(mine.map((a) => a.id));
 const first = member.name.split(' ')[0];
 ---
@@ -22,16 +23,16 @@ const first = member.name.split(' ')[0];
   </PageIntro>
 
   <section class="container section-tight" aria-labelledby="open-title">
-    <p class="label" id="open-title">Open offers</p>
+    <p class="label" id="open-title">Live offers</p>
     {offers.length === 0 ? (
-      <p class="notice">No open offers right now. New offers appear here as soon as they're released.</p>
+      <p class="notice">No live offers right now. New offers appear here as soon as they're released.</p>
     ) : (
       <ul class="rows list">
         {offers.map((o) => (
           <li class="row">
             <span class="index">{o.offer_number}</span>
             <span class="what"><strong>{o.country}</strong> <span class="muted">· {o.company} · {o.field}</span></span>
-            <span class="muted meta">{weeks(o)} · Apply by {fmtDate(o.deadline)}</span>
+            <span class="muted meta">{weeks(o)} · Deadline {fmtDeadline(o)}</span>
             {applied.has(o.id)
               ? <span class="tag">Submitted</span>
               : <a class="btn" href={`/portal/apply/${o.id}`}>Apply <span class="arrow" aria-hidden="true">→</span></a>}

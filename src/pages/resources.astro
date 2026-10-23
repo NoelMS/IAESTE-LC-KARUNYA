@@ -12,7 +12,7 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
 <Layout title="Resources" description="News, guides and answers for students and employers.">
   <PageIntro label="Resources" title="News, guides and answers." />
 
-  {drive.open && <Marquee words={[`${drive.name}.`, 'Now open.']} />}
+  {drive.open && <Marquee words={[`${drive.name}.`, 'Now open.']} small />}
 
   {showPass && (
     <section class="section drive" data-theme="dark" aria-labelledby="drive-title">

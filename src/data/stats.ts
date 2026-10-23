@@ -5,8 +5,8 @@ export type Stat = { value: number; prefix?: string; suffix?: string; label: str
 
 export const stats: Stat[] = [
   { value: 80, suffix: '+', label: 'countries', detail: 'in the IAESTE network, each exchanging internships with the others.' },
-  { value: 1948, label: 'founded', detail: 'at Imperial College London, to rebuild trust between nations through work.' },
-  { value: 400, suffix: 'k+', label: 'exchanges', detail: 'completed worldwide since the first trainees crossed borders.' },
+  { value: 2001, label: 'founded', detail: 'IAESTE LC Karunya, connecting Karunya students with internships abroad ever since.' },
+  { value: 400, suffix: 'k+', label: 'exchanges', detail: 'completed across the IAESTE network since the first trainees crossed borders.' },
   { value: 36, label: 'trainees', detail: 'sent abroad or hosted by LC Karunya in the last cycle.' }, // PLACEHOLDER
 ];
 
@@ -17,7 +17,7 @@ export const quotes = [
     role: 'Electronics & Communication',
   },
   {
-    text: 'The committee met me at midnight, fed me dosa at one a.m., and never stopped looking out for me.',
+    text: "Coming to India, I wasn't sure I would adapt. I'm leaving with India as my second home.",
     name: 'Incoming trainee, 2025', // PLACEHOLDER
     role: 'Mechanical Engineering, Germany',
   },

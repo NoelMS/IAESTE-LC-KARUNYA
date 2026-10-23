@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { closesAt, fmtTime } from './members';
 
 export type Offer = {
   id: string;
@@ -8,7 +9,8 @@ export type Offer = {
   company: string;
   min_weeks: number;
   max_weeks: number;
-  deadline: string; // YYYY-MM-DD
+  deadline: string; // YYYY-MM-DD, India time
+  deadline_time: string; // HH:MM, India time
   description: string;
   pdf_key: string | null;
   is_open: number; // SQLite boolean: 1 or 0
@@ -58,9 +60,10 @@ export const fmtBytes = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFi
 
 export const isUnique = (e: unknown) => String(e).includes('UNIQUE constraint failed');
 
-// Deadlines are calendar dates in India; an offer stays open through its deadline day.
 export const todayIST = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-export const isAccepting = (o: Offer) => o.is_open === 1 && o.deadline >= todayIST();
+// Open until Admin closes it or the deadline plus the grace period passes.
+export const isAccepting = (o: Offer) => o.is_open === 1 && Date.now() <= closesAt(o.deadline, o.deadline_time);
+export const fmtDeadline = (o: Offer) => `${fmtDate(o.deadline)}, ${fmtTime(o.deadline_time)}`;
 export const weeks = (o: Offer) => (o.min_weeks === o.max_weeks ? `${o.min_weeks} weeks` : `${o.min_weeks}–${o.max_weeks} weeks`);
 
 // For values passed to components that render with set:html (PageIntro titles).

@@ -5,8 +5,8 @@ import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
 import OfferFields from '../../components/OfferFields.astro';
 import { domain, roles, type Member, type Role } from '../../lib/auth';
-import { db, files, fmtBytes, fmtDate, isUnique, storageCap, storageUsed, todayIST, weeks, type Application, type Offer } from '../../lib/db';
-import { readMembers, validEmail } from '../../lib/members';
+import { db, files, fmtBytes, fmtDate, fmtDeadline, isAccepting, isUnique, storageCap, storageUsed, todayIST, weeks, type Application, type Offer } from '../../lib/db';
+import { closesAt, deadlineAt, graceHours, readMembers, validEmail } from '../../lib/members';
 
 const me = Astro.locals.member!;
 const isSuper = me.role === 'super';
@@ -18,8 +18,8 @@ const messages: Record<string, string> = {
   'member-updated': 'Role updated.',
   'member-removed': 'Member removed. They can no longer sign in.',
   released: 'Offer released. It is now live on the Offers page.',
-  removed: 'Offer removed from the Offers page. Its applications are kept below.',
-  restored: 'Offer is back on the Offers page.',
+  removed: 'Applications closed. The offer is off the Offers page; its applications are kept below.',
+  restored: 'Applications reopened. The offer is live on the Offers page again.',
   selected: 'Selection updated.',
   deleted: 'Offer, its applications and their documents were deleted. Storage has been freed.',
   edited: 'Offer updated. The changes are live on the Offers page.',
@@ -27,6 +27,7 @@ const messages: Record<string, string> = {
 const errors: string[] = [];
 const editErrors: string[] = [];
 let editId = '';
+let reopenId = ''; // set when a reopen was refused because its deadline isn't in the future
 const values: Record<string, string> = {};
 
 if (Astro.request.method === 'POST') {
@@ -100,10 +101,19 @@ if (Astro.request.method === 'POST') {
     }
   }
 
+  // Close applications now, or reopen with a deadline (which may be extended past the old one).
   if (form.get('intent') === 'toggle') {
-    const open = form.get('open') === '1';
-    await db().prepare('UPDATE offers SET is_open = ? WHERE id = ?').bind(open ? 1 : 0, get('id', 36)).run();
-    return Astro.redirect(`/portal/admin?msg=${open ? 'restored' : 'removed'}`);
+    const id = get('id', 36);
+    if (form.get('open') !== '1') {
+      await db().prepare('UPDATE offers SET is_open = 0 WHERE id = ?').bind(id).run();
+      return Astro.redirect(`/portal/admin?msg=removed&open=${id}#offer-${id}`);
+    }
+    const date = get('deadline'), time = get('deadline_time');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) && deadlineAt(date, time) > Date.now()) {
+      await db().prepare('UPDATE offers SET is_open = 1, deadline = ?, deadline_time = ? WHERE id = ?').bind(date, time, id).run();
+      return Astro.redirect(`/portal/admin?msg=restored&open=${id}#offer-${id}`);
+    }
+    reopenId = id;
   }
 
   if (form.get('intent') === 'select') {
@@ -129,7 +139,7 @@ if (Astro.request.method === 'POST') {
   // Shared by release and edit: reads the offer fields and optional PDF, collecting problems into `list`.
   // `freedBytes` is storage the edit will release (the PDF being replaced or removed).
   const readOffer = async (list: string[], { requireFuture, freedBytes = 0 }: { requireFuture: boolean; freedBytes?: number }) => {
-    for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline']) values[k] = get(k);
+    for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline', 'deadline_time']) values[k] = get(k);
     values.description = get('description', 2000);
     values.offer_number = values.offer_number.toUpperCase();
     const min = Number(values.min_weeks), max = Number(values.max_weeks);
@@ -138,8 +148,8 @@ if (Astro.request.method === 'POST') {
       if (!values[k]) list.push(`${label} is required.`);
     if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max > 104 || min > max)
       list.push('Duration must be whole weeks between 1 and 104, with the minimum not above the maximum.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(values.deadline)) list.push('Enter a valid deadline.');
-    else if (requireFuture && values.deadline < todayIST()) list.push('Deadline must be today or later.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(values.deadline) || !/^\d{2}:\d{2}$/.test(values.deadline_time)) list.push('Enter a valid deadline date and time.');
+    else if (requireFuture && deadlineAt(values.deadline, values.deadline_time) <= Date.now()) list.push('The deadline must be in the future.');
 
     const file = form.get('pdf');
     const pdf = file instanceof File && file.size > 0 ? file : null;
@@ -165,8 +175,8 @@ if (Astro.request.method === 'POST') {
       if (pdf && bytes) await files().put(key!, bytes, { metadata: { type: 'application/pdf' } });
       try {
         await db().prepare(
-          'UPDATE offers SET offer_number = ?, country = ?, field = ?, company = ?, min_weeks = ?, max_weeks = ?, deadline = ?, description = ?, pdf_key = ?, bytes = ? WHERE id = ?',
-        ).bind(values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.description, key, pdf ? pdf.size : key ? old.bytes : 0, editId).run();
+          'UPDATE offers SET offer_number = ?, country = ?, field = ?, company = ?, min_weeks = ?, max_weeks = ?, deadline = ?, deadline_time = ?, description = ?, pdf_key = ?, bytes = ? WHERE id = ?',
+        ).bind(values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf ? pdf.size : key ? old.bytes : 0, editId).run();
         if (old.pdf_key && !key) await files().delete(old.pdf_key);
         return Astro.redirect(`/portal/admin?msg=edited&open=${editId}#offer-${editId}`);
       } catch (e) {
@@ -188,8 +198,8 @@ if (Astro.request.method === 'POST') {
       const key = pdf ? `offers/${id}.pdf` : null;
       try {
         await db().prepare(
-          'INSERT INTO offers (id, offer_number, country, field, company, min_weeks, max_weeks, deadline, description, pdf_key, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        ).bind(id, values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.description, key, pdf?.size ?? 0).run();
+          'INSERT INTO offers (id, offer_number, country, field, company, min_weeks, max_weeks, deadline, deadline_time, description, pdf_key, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ).bind(id, values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf?.size ?? 0).run();
         if (key && bytes) await files().put(key, bytes, { metadata: { type: 'application/pdf' } });
         return Astro.redirect('/portal/admin?msg=released');
       } catch (e) {
@@ -219,7 +229,12 @@ try {
 const byOffer = Map.groupBy(apps, (a) => a.offer_id);
 
 const today = todayIST();
-const status = (o: Offer) => (!o.is_open ? 'Removed' : o.deadline < today ? 'Deadline passed' : 'Live');
+const now = Date.now();
+const status = (o: Offer) =>
+  !o.is_open ? 'Closed'
+  : now > closesAt(o.deadline, o.deadline_time) ? 'Deadline passed'
+  : now > deadlineAt(o.deadline, o.deadline_time) ? `Late window (${graceHours} h)`
+  : 'Live';
 const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 const openId = Astro.url.searchParams.get('open');
 const applicantCount = (o: Offer) => byOffer.get(o.id)?.length ?? 0;
@@ -275,11 +290,11 @@ const zipJob = (o: Offer, list: Application[]) =>
               <summary class="offer">
                 <span class="index">{o.offer_number}</span>
                 <span><strong>{o.country}</strong> <span class="muted">· {o.company} · {o.field}</span></span>
-                <span class={`tag tag--${status(o) === 'Live' ? 'live' : 'off'}`}>{status(o)}</span>
+                <span class={`tag tag--${isAccepting(o) ? 'live' : 'off'}`}>{status(o)}</span>
                 <span class="muted">{list.length} applicant{list.length === 1 ? '' : 's'}{picked > 0 && ` · ${picked} selected`}</span>
               </summary>
               <div class="body stack">
-                <p class="muted">{weeks(o)} · Apply by {fmtDate(o.deadline)}</p>
+                <p class="muted">{weeks(o)} · Deadline {fmtDeadline(o)} (applications accepted until {graceHours} hours after)</p>
                 <details class="edit" open={editId === o.id}>
                   <summary class="link">Edit offer details</summary>
                   <form class="form" method="post" enctype="multipart/form-data">
@@ -294,12 +309,24 @@ const zipJob = (o: Offer, list: Application[]) =>
                   </form>
                 </details>
                 <div class="actions">
-                  <form method="post">
-                    <input type="hidden" name="intent" value="toggle" />
-                    <input type="hidden" name="id" value={o.id} />
-                    <input type="hidden" name="open" value={o.is_open ? '0' : '1'} />
-                    <button class={`btn ${o.is_open ? 'btn--ghost' : ''}`} type="submit">{o.is_open ? 'Remove from Offers page' : 'Put back on Offers page'}</button>
-                  </form>
+                  {isAccepting(o) ? (
+                    <form method="post">
+                      <input type="hidden" name="intent" value="toggle" />
+                      <input type="hidden" name="id" value={o.id} />
+                      <input type="hidden" name="open" value="0" />
+                      <button class="btn btn--ghost" type="submit">Close applications now</button>
+                    </form>
+                  ) : (
+                    <form class="reopen" method="post">
+                      <input type="hidden" name="intent" value="toggle" />
+                      <input type="hidden" name="id" value={o.id} />
+                      <input type="hidden" name="open" value="1" />
+                      <label class="field"><span>Reopen until</span><input name="deadline" type="date" min={today} required value={o.deadline >= today ? o.deadline : ''} /></label>
+                      <label class="field"><span>Time (India)</span><input name="deadline_time" type="time" required value={o.deadline_time} /></label>
+                      <button class="btn" type="submit">Reopen applications</button>
+                      {reopenId === o.id && <p class="notice notice--error" role="alert">Pick a deadline in the future to reopen this offer.</p>}
+                    </form>
+                  )}
                   <a class="link" href={`/offers/${o.id}`} target="_blank" rel="noopener">Public page ↗</a>
                   {o.pdf_key && <a class="link" href={`/offers/${o.id}/pdf`} target="_blank" rel="noopener">Offer PDF ↗</a>}
                   {list.length > 0 && (
@@ -500,6 +527,8 @@ const zipJob = (o: Offer, list: Application[]) =>
   .tag--off { background: var(--surface); color: var(--muted); }
   .body { padding-top: var(--s-5); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4) var(--s-5); }
+  .reopen { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-3) var(--s-4); }
+  .reopen .notice { flex-basis: 100%; }
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
   th { text-align: left; font-weight: 500; color: var(--muted); }

@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkFactsheet, checkPul, field, parseWeeks, readDoc, readMark, regionalLanguages } from './verify.ts';
 import { marksheetKind, parseLinks } from './files.ts';
-import { checkApplicant, checkIdToken, home, readMembers, safeNext } from './members.ts';
+import { checkApplicant, checkIdToken, closesAt, fmtTime, home, readMembers, safeNext } from './members.ts';
+
+// Offer deadline 8:30 PM IST (15:00 UTC) keeps accepting until 10:30 PM IST (17:00 UTC).
+assert.equal(closesAt('2026-10-25', '20:30'), Date.parse('2026-10-25T17:00:00Z'));
+assert.equal(fmtTime('20:30'), '8:30 PM');
+assert.equal(fmtTime('00:05'), '12:05 AM');
+assert.equal(fmtTime('12:00'), '12:00 PM');
 
 // Applicant details: phone digits, attendance %, passport not expired, nationality letters.
 const ok = checkApplicant({ phone: '+91 98765-43210', attendance: '87.5%', passportExpiry: '2030-01-31', nationality: ' Indian ' }, '2026-10-23');

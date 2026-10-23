@@ -37,6 +37,18 @@ export function checkIdToken(idToken: string | undefined, clientId: string, now 
   return { email, name: String(c.name ?? email) };
 }
 
+// ---------- offer deadlines ----------
+
+/** Late applications are still accepted for this long after the published deadline, then the offer closes itself. */
+export const graceHours = 2;
+/** `date` YYYY-MM-DD and `time` HH:MM are India time. Returns the published deadline as epoch ms. */
+export const deadlineAt = (date: string, time: string) => Date.parse(`${date}T${time}:00+05:30`);
+export const closesAt = (date: string, time: string) => deadlineAt(date, time) + graceHours * 3600 * 1000;
+export const fmtTime = (time: string) => {
+  const [h, m] = time.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
 // ---------- applicant details (apply form) ----------
 
 export type ApplicantInput = { phone: string; attendance: string; passportExpiry: string; nationality: string };

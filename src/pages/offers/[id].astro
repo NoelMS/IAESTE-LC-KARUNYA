@@ -2,7 +2,7 @@
 export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
-import { db, esc, fmtDate, isAccepting, weeks, type Offer } from '../../lib/db';
+import { db, esc, fmtDeadline, isAccepting, weeks, type Offer } from '../../lib/db';
 
 const { id = '' } = Astro.params;
 if (!/^[0-9a-f-]{36}$/i.test(id)) return Astro.rewrite('/404');
@@ -14,7 +14,7 @@ const facts = [
   { label: 'Employer', value: offer.company },
   { label: 'Field', value: offer.field },
   { label: 'Duration', value: weeks(offer) },
-  { label: 'Apply by', value: fmtDate(offer.deadline) },
+  { label: 'Deadline', value: fmtDeadline(offer) },
 ];
 ---
 

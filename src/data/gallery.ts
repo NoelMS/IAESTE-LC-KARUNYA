@@ -4,9 +4,7 @@ import inCard from '../assets/incoming/incominCard.jpeg';
 import in1 from '../assets/incoming/in1.jpeg';
 import in2 from '../assets/incoming/in2.jpeg';
 import in3 from '../assets/incoming/in3.jpeg';
-import conference from '../assets/gallery/gallery-conference.jpg';
 import ooty from '../assets/gallery/gallery-ooty.jpg';
-import workshop from '../assets/gallery/gallery-workshop.jpg';
 import og1 from '../assets/og-gallery/og1.jpeg';
 import og2 from '../assets/og-gallery/og2.jpeg';
 import og3 from '../assets/og-gallery/og3.jpeg';
@@ -17,10 +15,12 @@ import og7 from '../assets/og-gallery/og7.jpeg';
 import og8 from '../assets/og-gallery/og8.jpeg';
 import og9 from '../assets/og-gallery/og9.jpeg';
 import og10 from '../assets/og-gallery/og10.jpeg';
+import ev1 from '../assets/events/WhatsApp Image 2026-10-22 at 22.36.37.jpeg';
+import ev2 from '../assets/events/WhatsApp Image 2026-10-22 at 22.36.36.jpeg';
 
 // To add a photo: drop it in src/assets/, import it above, add an entry below.
 // The first photo of each category is that film's cover in the gallery loop.
-// Events and Culture still use PLACEHOLDER images.
+// Culture still uses PLACEHOLDER images.
 
 export const categories = ['Outgoing', 'Incoming', 'Events', 'Culture'] as const;
 export type Category = (typeof categories)[number];
@@ -35,14 +35,15 @@ export const blurbs: Record<Category, string> = {
 export type Photo = { src: ImageMetadata; alt: string; title: string; place: string; year: string; category: Category };
 
 export const photos: Photo[] = [
-  { src: conference, alt: 'International students holding national flags on conference steps.', title: 'Annual Conference', place: 'Europe', year: '2026', category: 'Events' },
+  // Events — place/year to confirm.
+  { src: ev1, alt: 'Karunya committee members in formal suits with conference badges, posing together at night.', title: 'Conference night', place: 'India', year: '2026', category: 'Events' },
+  { src: ev2, alt: 'A group selfie of smiling committee members dressed up for an evening event.', title: 'Committee night out', place: 'India', year: '2026', category: 'Events' },
   { src: ooty, alt: 'Students hiking through misty tea plantations.', title: 'Weekend in the Nilgiris', place: 'Ooty, India', year: '2025', category: 'Culture' },
   // Incoming — year to confirm.
   { src: in2, alt: 'International trainees and Karunya committee members gathered under a pavilion on campus.', title: 'Welcome to Karunya', place: 'Karunya campus', year: '2026', category: 'Incoming' },
   { src: inCard, alt: 'International trainees taking a selfie together over a meal at a restaurant.', title: 'Dinner out', place: 'Coimbatore', year: '2026', category: 'Incoming' },
   { src: in1, alt: 'A group of international trainees in front of the Sandunes sign.', title: 'Weekend outing', place: 'South India', year: '2026', category: 'Incoming' },
   { src: in3, alt: 'International trainees lined up together on a beach.', title: 'Beach day', place: 'South India', year: '2026', category: 'Incoming' },
-  { src: workshop, alt: 'A speaker presenting to students in a seminar room.', title: 'Career readiness workshop', place: 'Karunya', year: '2026', category: 'Events' },
   { src: culture, alt: 'Students sharing a meal on banana leaves at night.', title: 'Welcome dinner', place: 'Coimbatore', year: '2025', category: 'Culture' },
   // Outgoing — place/year to confirm.
   { src: og1, alt: 'A Karunya trainee smiling among host students around a classroom table.', title: 'Classroom exchange', place: 'Vietnam', year: '2025', category: 'Outgoing' },

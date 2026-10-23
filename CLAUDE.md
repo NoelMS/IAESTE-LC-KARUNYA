@@ -18,7 +18,7 @@ Portal sign-in is Google OAuth (`src/lib/auth.ts`, routes in `src/pages/portal/a
 
 Document checks (`src/lib/verify.ts`) run in the student's browser, because the free Workers plan allows 10 ms CPU per request and PDF parsing needs more; the server only checks file type, size, duplicates and deadlines. Never import `verify.ts` from server code (it would pull the PDF reader into the Worker bundle).
 
-Free-plan guard (`src/lib/db.ts`): KV allows 1 GB and 1,000 writes a day, so uploads pause at 900 MB stored or 300 applications a day, and files are capped at 2 MB. Admin's workflow per offer is review → Select → download the Excel (CSV) sheet → delete the offer, which removes its documents and frees space.
+Free-plan guard (`src/lib/db.ts`): KV allows 1 GB and 1,000 writes a day, so uploads pause at 900 MB stored or 300 applications a day, and files are capped at 2 MB. Admin's workflow per offer is review → Select → download the Excel (CSV) sheet → delete the offer, which removes its documents and frees space. Offer deadlines are a date and time in India time; applications are still accepted for `graceHours` (2) after it (`closesAt` in `members.ts`), and Admin can close an offer early or reopen it with a new deadline.
 
 ## Architecture
 

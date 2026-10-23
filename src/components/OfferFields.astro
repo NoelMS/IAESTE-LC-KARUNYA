@@ -1,5 +1,6 @@
 ---
 // Offer form fields shared by "Release a new offer" and "Edit offer" in the Admin workspace.
+import { graceHours } from '../lib/members';
 interface Props {
   v: Record<string, string | number | null | undefined>;
   minDate?: string;
@@ -22,12 +23,14 @@ const val = (k: string) => (v[k] ?? '') as string;
   <label class="field"><span>Max duration (weeks)</span><input name="max_weeks" type="number" min="1" max="104" required value={val('max_weeks')} /></label>
 </div>
 <div class="row">
-  <label class="field"><span>Application deadline</span><input name="deadline" type="date" min={minDate} required value={val('deadline')} /></label>
-  <label class="field">
-    <span>{hasPdf ? 'Replace offer PDF (optional, max 5 MB)' : 'Offer PDF (optional, max 5 MB)'}</span>
-    <input name="pdf" type="file" accept=".pdf,application/pdf" />
-  </label>
+  <label class="field"><span>Deadline date</span><input name="deadline" type="date" min={minDate} required value={val('deadline')} /></label>
+  <label class="field"><span>Deadline time (India)</span><input name="deadline_time" type="time" required value={val('deadline_time') || '23:59'} /></label>
 </div>
+<p class="muted note">Students see this deadline. Applications are still accepted for {graceHours} hours after it, then the offer closes by itself.</p>
+<label class="field">
+  <span>{hasPdf ? 'Replace offer PDF (optional, max 5 MB)' : 'Offer PDF (optional, max 5 MB)'}</span>
+  <input name="pdf" type="file" accept=".pdf,application/pdf" />
+</label>
 {hasPdf && <label class="check"><input type="checkbox" name="remove_pdf" value="1" /> Remove the current offer PDF</label>}
 <label class="field"><span>Short description</span><textarea name="description" maxlength="2000" rows="4">{val('description')}</textarea></label>
 

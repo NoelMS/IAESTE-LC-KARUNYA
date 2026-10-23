@@ -3,7 +3,7 @@ export const prerender = false;
 import Layout from '../../../layouts/Layout.astro';
 import PageIntro from '../../../components/PageIntro.astro';
 import PortalNav from '../../../components/PortalNav.astro';
-import { applicationsToday, dailyApplicationCap, db, esc, files, fmtDate, isAccepting, isUnique, storageCap, storageUsed, todayIST, weeks, type Offer } from '../../../lib/db';
+import { applicationsToday, dailyApplicationCap, db, esc, files, fmtDate, fmtDeadline, isAccepting, isUnique, storageCap, storageUsed, todayIST, weeks, type Offer } from '../../../lib/db';
 import { docKind, marksheetKind, maxLinksText, maxUpload, mime, parseLinks, type Kind } from '../../../lib/files';
 import { applyLimit } from '../../../lib/limit';
 import { checkApplicant } from '../../../lib/members';
@@ -108,7 +108,7 @@ const facts = [
   { label: 'Employer', value: offer.company },
   { label: 'Field', value: offer.field },
   { label: 'Duration', value: weeks(offer) },
-  { label: 'Apply by', value: fmtDate(offer.deadline) },
+  { label: 'Deadline', value: fmtDeadline(offer) },
 ];
 const rules = JSON.stringify({ offer_number: offer.offer_number, country: offer.country, min_weeks: offer.min_weeks, max_weeks: offer.max_weeks });
 ---
