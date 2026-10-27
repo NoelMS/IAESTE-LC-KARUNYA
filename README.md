@@ -4,7 +4,7 @@
   <img src=".github/readme/film.gif" alt="The IAESTE LC Karunya film: trainees on the campus steps under the headline Engineering careers, built across borders; the network in numbers; a student applying for an offer; postcards from Switzerland and Bolivia; Work. Experience. Discover." width="100%" />
 </a>
 
-<sub><b>THE FILM · 23 SECONDS</b> · <a href=".github/readme/brag.mp4">▶&nbsp; watch with sound</a></sub>
+
 
 <br />
 <br />
