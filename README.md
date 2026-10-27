@@ -1,10 +1,10 @@
 <div align="center">
 
 <a href=".github/readme/brag.mp4">
-  <img src=".github/readme/poster.jpg" alt="International trainees and Karunya students on the campus steps, under the headline: Engineering careers, built across borders." width="100%" />
+  <img src=".github/readme/film.gif" alt="The IAESTE LC Karunya film: trainees on the campus steps under the headline Engineering careers, built across borders; the network in numbers; a student applying for an offer; postcards from Switzerland and Bolivia; Work. Experience. Discover." width="100%" />
 </a>
 
-<sub><b>▶&nbsp; WATCH THE 23-SECOND FILM</b> · <a href=".github/readme/brag.mp4">brag.mp4</a></sub>
+<sub><b>THE FILM · 23 SECONDS</b> · <a href=".github/readme/brag.mp4">▶&nbsp; watch with sound</a></sub>
 
 <br />
 <br />
