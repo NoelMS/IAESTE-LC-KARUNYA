@@ -6,7 +6,7 @@ import { nav, cta, site } from '../data/site';
 <footer class="footer" data-theme="dark">
   <div class="container">
     <p class="label">What's next</p>
-    <h2 class="display headline" data-reveal="lines">Ready to work <br />across borders?</h2>
+    <h2 class="h1 headline" data-reveal="lines">Ready to work <br />across borders?</h2>
     <Button href={cta.href} variant="light">{cta.label}</Button>
 
     <div class="cols">
@@ -41,11 +41,11 @@ import { nav, cta, site } from '../data/site';
 </footer>
 
 <style>
-  .footer { padding-block: var(--section) var(--s-6); }
-  .headline { margin: var(--s-5) 0 var(--s-7); max-width: 14ch; }
+  .footer { padding-block: clamp(4rem, 8vw, 7rem) var(--s-6); }
+  .headline { margin: var(--s-4) 0 var(--s-6); max-width: 14ch; }
   .cols {
     display: grid; gap: var(--s-7) var(--s-5); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-    margin-top: var(--s-9); padding-top: var(--s-6); border-top: 1px solid var(--line);
+    margin-top: var(--s-8); padding-top: var(--s-6); border-top: 1px solid var(--line);
     font-size: var(--fs-sm);
   }
   .cols ul { display: grid; gap: var(--s-2); margin-top: var(--s-4); }

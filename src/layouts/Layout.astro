@@ -14,7 +14,7 @@ interface Props {
   footer?: boolean;
 }
 const { title, description = site.description, intro = false, footer = true } = Astro.props;
-const pageTitle = title ? `${title} — ${site.name}` : `${site.name} — Engineering careers across borders`;
+const pageTitle = title ? `${title} | ${site.name}` : `${site.name} | Engineering careers across borders`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 

@@ -18,7 +18,7 @@ const start = `/portal/auth/google${next ? `?next=${encodeURIComponent(next)}` :
 ---
 
 <Layout title="Portal sign in" description="Sign in to the IAESTE LC Karunya members portal with your Karunya Google account.">
-  <PageIntro label="Portal" title="Members <br />portal." lede={`Apply for IAESTE offers and track your applications. Portfolio heads reach their workspace from here. Sign in with your @${domain} Google account.`} />
+  <PageIntro label="Portal" title="Members <br />portal." lede={`Apply for IAESTE offers and track your applications. Sign in with your @${domain} Google account.`} />
   <section class="container stack signin">
     {error && <p class="notice notice--error" role="alert">{error}</p>}
     {googleConfigured() ? (
@@ -29,7 +29,7 @@ const start = `/portal/auth/google${next ? `?next=${encodeURIComponent(next)}` :
     ) : (
       <p class="notice notice--error" role="alert">Sign-in isn't set up yet: the Google sign-in keys are missing.</p>
     )}
-    <p class="muted note">Only members on the committee's list can sign in. We never see or store your Google password.</p>
+    <p class="muted note">Only members on the committee's list can sign in.</p>
   </section>
 </Layout>
 

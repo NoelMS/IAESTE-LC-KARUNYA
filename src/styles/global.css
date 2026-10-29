@@ -128,8 +128,6 @@ p { text-wrap: pretty; }
   font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--muted);
 }
-.label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-[data-theme='dark'] .label::before { background: var(--on-ink); }
 .display, .h1, .h2 { font-family: var(--font-display); font-weight: 500; line-height: 1.02; letter-spacing: -0.035em; text-wrap: balance; }
 .display { font-size: var(--fs-2xl); }
 .h1 { font-size: var(--fs-xl); }

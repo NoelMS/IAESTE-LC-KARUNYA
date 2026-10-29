@@ -22,7 +22,7 @@ import campus from '../assets/campus.jpg';
 
 const steps = programs.slice(0, 4);
 // Postcard fan: the featured story (index 0) is the front card; positions are centred on 1 for 1, 2 or 3 cards.
-const fanPos = ({ 1: [1], 2: [0.5, 1.5], 3: [0, 1, 2] } as Record<number, number[]>)[Math.min(testimonials.length, 3)] ?? [];
+const fanPos = ({ 1: [1], 2: [0.25, 1.75], 3: [0, 1, 2] } as Record<number, number[]>)[Math.min(testimonials.length, 3)] ?? [];
 const fan = [1, 0, 2].filter((k) => k < testimonials.length).map((k, n) => ({ k, pos: fanPos[n] }));
 const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 ---
@@ -58,7 +58,6 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
         </div>
       </div>
       <div class="hero-meta index" data-hero="meta">
-        <span>01 / 05</span>
         <div class="slides-nav" role="group" aria-label="Hero photos">
           {slides.map((_, i) => (
             <button type="button" class="dot" data-slide={i} aria-label={`Show photo ${i + 1} of ${slides.length}`} aria-current={i === 0 ? 'true' : undefined}><span></span></button>
@@ -76,7 +75,7 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
   <section class="mission" data-story="mission" aria-labelledby="mission-title">
     <div class="pin">
       <div class="copy container" data-copy>
-        <p class="label">02 / 05 — Mission</p>
+        <p class="label">Mission</p>
         <h2 id="mission-title" class="h1">Our mission is simple.</h2>
         <p class="words" data-words>
           Give every Karunya student the chance to learn engineering where it is practised: in labs, plants and studios
@@ -98,7 +97,7 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
   <section class="section" data-theme="dark" aria-labelledby="impact-title">
     <div class="container">
       <div class="sec-head">
-        <p class="label">03 / 05 — Impact</p>
+        <p class="label">Impact</p>
         <h2 id="impact-title" class="h2" data-reveal="lines">A small committee inside a very large network.</h2>
       </div>
       <Stats stats={stats} />
@@ -109,10 +108,10 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
   <!-- 04 · What we do (split screen) -->
   <section class="split section" data-story="split" aria-labelledby="work-title">
     <div class="container split-grid" style={`--n:${steps.length}`}>
-      <p class="label mobile-label" aria-hidden="true">04 / 05 — What we do</p>
+      <p class="label mobile-label" aria-hidden="true">What we do</p>
       <div class="rail">
         <div class="sticky">
-          <p class="label">04 / 05 — What we do</p>
+          <p class="label">What we do</p>
           <h2 id="work-title" class="sr-only">What we do</h2>
           <p class="count index" aria-hidden="true"><span data-step-count>01</span> / {String(steps.length).padStart(2, '0')}</p>
           <div class="bar" aria-hidden="true"><i data-step-bar></i></div>
@@ -145,7 +144,7 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
   <section class="section" aria-labelledby="programs-title">
     <div class="container">
       <div class="sec-head">
-        <p class="label">05 / 05 — Programs</p>
+        <p class="label">Programs</p>
         <h2 id="programs-title" class="h2" data-reveal="lines">Everything we run, in one place.</h2>
       </div>
       <ProgramList programs={programs} />
@@ -252,11 +251,9 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
     z-index: 1;
   }
   .fan-card.front { --scale: 1; z-index: 3; }
-  /* Back cards show only photo and stamp, so their quotes don't peek out behind the front card. */
-  .fan-card:not(.front) :global(.back) { visibility: hidden; }
-  .fan:hover .fan-card, .fan:focus-visible .fan-card { --spread: 1.35; }
+  .fan:hover .fan-card, .fan:focus-visible .fan-card { --spread: 1.12; }
   .fan:hover .fan-card.front, .fan:focus-visible .fan-card.front { --lift: -4%; }
-  @media (max-width: 47.99rem) { .fan { height: 32rem; } .fan-card { width: min(58vw, 14rem); } }
+  @media (max-width: 47.99rem) { .fan { height: 33rem; } .fan-card { width: min(42vw, 13rem); } }
 
   /* Hero */
   .hero { position: relative; min-height: 100svh; display: grid; overflow: hidden; }

@@ -17,7 +17,7 @@ const line = words.join(' ');
   .marquee {
     --tagline: #254b5f;
     overflow: hidden;
-    padding-block: clamp(1.5rem, 3vw, 2.5rem);
+    padding-block: clamp(1.25rem, 2.5vw, 2rem);
     border-block: 1px solid var(--line);
     color: var(--tagline);
   }
@@ -27,11 +27,11 @@ const line = words.join(' ');
   .run span {
     padding-right: 0.55em;
     font-family: 'Jost Variable', var(--font-display);
-    font-weight: 450; font-size: clamp(2.25rem, 1.2rem + 4.5vw, 5.5rem);
+    font-weight: 450; font-size: clamp(1.75rem, 1rem + 3.2vw, 4rem);
     line-height: 1; letter-spacing: 0.01em; text-transform: uppercase; white-space: nowrap;
   }
-  .small { padding-block: clamp(1rem, 2vw, 1.75rem); }
-  .small .run span { font-size: clamp(1.75rem, 1rem + 3vw, 3.75rem); }
+  .small { padding-block: clamp(0.75rem, 1.5vw, 1.25rem); }
+  .small .run span { font-size: clamp(1.25rem, 0.8rem + 1.8vw, 2.5rem); }
   @keyframes marquee { to { transform: translateX(-50%); } }
   @media (prefers-reduced-motion: reduce) {
     .track { animation: none; }
