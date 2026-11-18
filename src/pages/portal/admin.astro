@@ -6,7 +6,29 @@ import PortalNav from '../../components/PortalNav.astro';
 import OfferFields from '../../components/OfferFields.astro';
 import { domain, roles, type Member, type Role } from '../../lib/auth';
 import { db, files, fmtBytes, fmtDate, fmtDeadline, isAccepting, isUnique, storageCap, storageUsed, todayIST, weeks, type Application, type Offer } from '../../lib/db';
-import { closesAt, deadlineAt, graceHours, readMembers, validEmail } from '../../lib/members';
+import {
+  applicationStatuses,
+  closesAt,
+  deadlineAt,
+  encodeDivisions,
+  exclusiveNominate,
+  graceHours,
+  karunyaDivisions,
+  modeLabel,
+  parseApplicationStatus,
+  parseDivisions,
+  parseInternshipMode,
+  parseIstLocal,
+  parseOfferSource,
+  parseRank,
+  readMembers,
+  sortByRank,
+  sourceLabel,
+  statusLabel,
+  statusMeansSelected,
+  validEmail,
+  type ApplicationStatus,
+} from '../../lib/members';
 
 const me = Astro.locals.member!;
 const isSuper = me.role === 'super';
@@ -20,7 +42,9 @@ const messages: Record<string, string> = {
   released: 'Offer released. It is now live on the Offers page.',
   removed: 'Applications closed. The offer is off the Offers page; its applications are kept below.',
   restored: 'Applications reopened. The offer is live on the Offers page again.',
-  selected: 'Selection updated.',
+  selected: 'Application status updated.',
+  ranked: 'Ranking updated.',
+  nominated: 'Nominee confirmed. Any previous nominee on this offer was moved back to Selected.',
   deleted: 'Offer, its applications and their documents were deleted. Storage has been freed.',
   edited: 'Offer updated. The changes are live on the Offers page.',
 };
@@ -42,30 +66,34 @@ if (Astro.request.method === 'POST') {
   // Adds people as plain members only; roles are changed in the members table.
   if (form.get('intent') === 'member-add') {
     const email = get('email', 200).toLowerCase(), name = get('name'), reg = get('reg', 15).toUpperCase();
+    const division = get('division', 80);
     if (!validEmail(email)) memberErrors.push(`Enter a @${domain} email address.`);
     if (!name) memberErrors.push('Enter the member’s name.');
+    if (division && !karunyaDivisions.includes(division as (typeof karunyaDivisions)[number])) memberErrors.push('Choose a valid division.');
     if (!memberErrors.length && !isSuper && (await touchesSuper(email))) memberErrors.push('Only a super account can edit super members.');
     if (!memberErrors.length) {
-      // An existing member keeps their role; only name and register number are refreshed.
       await db().prepare(
-        `INSERT INTO members (email, name, register_number, role) VALUES (?, ?, ?, 'member')
+        `INSERT INTO members (email, name, register_number, role, division) VALUES (?, ?, ?, 'member', ?)
          ON CONFLICT (email) DO UPDATE SET name = excluded.name,
-           register_number = CASE WHEN excluded.register_number <> '' THEN excluded.register_number ELSE members.register_number END`,
-      ).bind(email, name, reg).run();
+           register_number = CASE WHEN excluded.register_number <> '' THEN excluded.register_number ELSE members.register_number END,
+           division = CASE WHEN excluded.division <> '' THEN excluded.division ELSE members.division END`,
+      ).bind(email, name, reg, division).run();
       return Astro.redirect('/portal/admin?msg=member-added#members');
     }
   }
 
   if (form.get('intent') === 'member-role' || form.get('intent') === 'member-remove') {
     const email = get('email', 200).toLowerCase(), role = get('role', 10) as Role;
+    const division = get('division', 80);
     const removing = form.get('intent') === 'member-remove';
     if (email === me.email) memberErrors.push("You can't change or remove your own account. Ask another admin.");
     else if (!removing && !roles.includes(role)) memberErrors.push('Choose a valid role.');
+    else if (!removing && division && !karunyaDivisions.includes(division as (typeof karunyaDivisions)[number])) memberErrors.push('Choose a valid division.');
     else if (!isSuper && (await touchesSuper(email, removing ? undefined : role))) memberErrors.push('Only a super account can change or remove super members.');
     else {
       await (removing
         ? db().prepare('DELETE FROM members WHERE email = ?').bind(email)
-        : db().prepare('UPDATE members SET role = ? WHERE email = ?').bind(role, email)
+        : db().prepare('UPDATE members SET role = ?, division = ? WHERE email = ?').bind(role, division, email)
       ).run();
       return Astro.redirect(`/portal/admin?msg=${removing ? 'member-removed' : 'member-updated'}#members`);
     }
@@ -79,23 +107,26 @@ if (Astro.request.method === 'POST') {
       const { rows, errors: rowErrors } = readMembers(await file.text());
       const { results: supers } = await db().prepare("SELECT email FROM members WHERE role = 'super'").all<{ email: string }>();
       const superSet = new Set(supers.map((s) => s.email));
-      // Non-super admins can't create super members or edit existing ones; your own row is never changed.
       const allowed = rows.filter((r) => r.email !== me.email && (isSuper || (r.role !== 'super' && !superSet.has(r.email))));
       const skipped = rows.length - allowed.length;
-      // One statement per group for the whole sheet (D1's free plan allows 50 queries per request).
-      // A blank Role cell keeps an existing member's role; new members default to 'member'.
-      const upsert = (setRole: boolean) =>
-        `INSERT INTO members (email, name, register_number, role)
-         SELECT j.value ->> 'email', j.value ->> 'name', j.value ->> 'reg', COALESCE(j.value ->> 'role', 'member') FROM json_each(?) AS j WHERE true
+      const payload = (list: typeof allowed) =>
+        JSON.stringify(list.map((r) => ({ email: r.email, name: r.name, reg: r.reg, role: r.role, division: r.division ?? '' })));
+      const upsert = (setRole: boolean, setDiv: boolean) =>
+        `INSERT INTO members (email, name, register_number, role, division)
+         SELECT j.value ->> 'email', j.value ->> 'name', j.value ->> 'reg', COALESCE(j.value ->> 'role', 'member'), COALESCE(j.value ->> 'division', '')
+         FROM json_each(?) AS j WHERE true
          ON CONFLICT (email) DO UPDATE SET
            name = excluded.name,
            register_number = CASE WHEN excluded.register_number <> '' THEN excluded.register_number ELSE members.register_number END
-           ${setRole ? ', role = excluded.role' : ''}`;
-      const withRole = allowed.filter((r) => r.role), withoutRole = allowed.filter((r) => !r.role);
-      await db().batch([
-        ...(withRole.length ? [db().prepare(upsert(true)).bind(JSON.stringify(withRole))] : []),
-        ...(withoutRole.length ? [db().prepare(upsert(false)).bind(JSON.stringify(withoutRole))] : []),
-      ]);
+           ${setRole ? ', role = excluded.role' : ''}
+           ${setDiv ? ', division = excluded.division' : ''}`;
+      const batches = [
+        { rows: allowed.filter((r) => r.role && r.division !== null), setRole: true, setDiv: true },
+        { rows: allowed.filter((r) => r.role && r.division === null), setRole: true, setDiv: false },
+        { rows: allowed.filter((r) => !r.role && r.division !== null), setRole: false, setDiv: true },
+        { rows: allowed.filter((r) => !r.role && r.division === null), setRole: false, setDiv: false },
+      ].filter((g) => g.rows.length);
+      await db().batch(batches.map((g) => db().prepare(upsert(g.setRole, g.setDiv)).bind(payload(g.rows))));
       memberNotice = `Imported ${allowed.length} member${allowed.length === 1 ? '' : 's'}.${skipped ? ` Skipped ${skipped} (your own account or super members).` : ''}`;
       memberErrors.push(...rowErrors.slice(0, 20), ...(rowErrors.length > 20 ? [`…and ${rowErrors.length - 20} more rows with problems.`] : []));
     }
@@ -116,10 +147,64 @@ if (Astro.request.method === 'POST') {
     reopenId = id;
   }
 
-  if (form.get('intent') === 'select') {
-    const app = await db().prepare('SELECT offer_id FROM applications WHERE id = ?').bind(get('id', 36)).first<{ offer_id: string }>();
-    await db().prepare('UPDATE applications SET selected = ? WHERE id = ?').bind(form.get('selected') === '1' ? 1 : 0, get('id', 36)).run();
+  const applyNominate = async (offerId: string, nomineeId: string) => {
+    const { results } = await db()
+      .prepare('SELECT id, status, host_stage FROM applications WHERE offer_id = ?')
+      .bind(offerId)
+      .all<{ id: string; status: string; host_stage: string }>();
+    const updates = exclusiveNominate(
+      results.map((r) => ({
+        id: r.id,
+        status: (parseApplicationStatus(r.status) ?? 'submitted') as ApplicationStatus,
+        host_stage: r.host_stage,
+      })),
+      nomineeId,
+    );
+    if (updates.length) {
+      await db().batch(
+        updates.map((u) =>
+          db()
+            .prepare('UPDATE applications SET status = ?, selected = ?, host_stage = ? WHERE id = ?')
+            .bind(u.status, statusMeansSelected(u.status) ? 1 : 0, u.host_stage, u.id),
+        ),
+      );
+    }
+  };
+
+  if (form.get('intent') === 'status') {
+    const status = parseApplicationStatus(String(form.get('status') ?? ''));
+    const id = get('id', 36);
+    const app = await db().prepare('SELECT offer_id FROM applications WHERE id = ?').bind(id).first<{ offer_id: string }>();
+    if (status && app) {
+      if (status === 'nominated') {
+        await applyNominate(app.offer_id, id);
+        return Astro.redirect(`/portal/admin?msg=nominated&open=${app.offer_id}#offer-${app.offer_id}`);
+      }
+      // Leaving nominated clears host coordination for this applicant.
+      await db()
+        .prepare('UPDATE applications SET status = ?, selected = ?, host_stage = ? WHERE id = ?')
+        .bind(status, statusMeansSelected(status) ? 1 : 0, '', id)
+        .run();
+    }
     return Astro.redirect(`/portal/admin?msg=selected&open=${app?.offer_id ?? ''}#offer-${app?.offer_id ?? ''}`);
+  }
+
+  if (form.get('intent') === 'rank') {
+    const id = get('id', 36);
+    const raw = String(form.get('rank') ?? '').trim();
+    const rank = raw === '' ? null : parseRank(raw);
+    const app = await db().prepare('SELECT offer_id FROM applications WHERE id = ?').bind(id).first<{ offer_id: string }>();
+    if (app && (raw === '' || rank != null)) {
+      await db().prepare('UPDATE applications SET rank = ? WHERE id = ?').bind(rank, id).run();
+    }
+    return Astro.redirect(`/portal/admin?msg=ranked&open=${app?.offer_id ?? ''}#offer-${app?.offer_id ?? ''}`);
+  }
+
+  if (form.get('intent') === 'nominate') {
+    const id = get('id', 36);
+    const app = await db().prepare('SELECT offer_id FROM applications WHERE id = ?').bind(id).first<{ offer_id: string }>();
+    if (app) await applyNominate(app.offer_id, id);
+    return Astro.redirect(`/portal/admin?msg=nominated&open=${app?.offer_id ?? ''}#offer-${app?.offer_id ?? ''}`);
   }
 
   if (form.get('intent') === 'delete') {
@@ -139,17 +224,26 @@ if (Astro.request.method === 'POST') {
   // Shared by release and edit: reads the offer fields and optional PDF, collecting problems into `list`.
   // `freedBytes` is storage the edit will release (the PDF being replaced or removed).
   const readOffer = async (list: string[], { requireFuture, freedBytes = 0 }: { requireFuture: boolean; freedBytes?: number }) => {
-    for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline', 'deadline_time']) values[k] = get(k);
+    for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline', 'deadline_time', 'source', 'mode', 'release_opens_at', 'release_closes_at'])
+      values[k] = get(k, k.startsWith('release_') ? 20 : 100);
     values.description = get('description', 2000);
     values.offer_number = values.offer_number.toUpperCase();
+    values.divisions = encodeDivisions(form.getAll('divisions').map(String));
     const min = Number(values.min_weeks), max = Number(values.max_weeks);
 
     for (const [k, label] of [['offer_number', 'Offer number'], ['country', 'Country'], ['field', 'Field'], ['company', 'Employer']])
       if (!values[k]) list.push(`${label} is required.`);
+    if (!parseOfferSource(values.source)) list.push('Choose an offer source.');
+    if (!parseInternshipMode(values.mode)) list.push('Choose an internship mode.');
+    if (!parseDivisions(values.divisions).length) list.push('Select at least one eligible division.');
     if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max > 104 || min > max)
       list.push('Duration must be whole weeks between 1 and 104, with the minimum not above the maximum.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(values.deadline) || !/^\d{2}:\d{2}$/.test(values.deadline_time)) list.push('Enter a valid deadline date and time.');
     else if (requireFuture && deadlineAt(values.deadline, values.deadline_time) <= Date.now()) list.push('The deadline must be in the future.');
+    if (values.release_opens_at && parseIstLocal(values.release_opens_at) == null) list.push('Release opens must be a valid date and time.');
+    if (values.release_closes_at && parseIstLocal(values.release_closes_at) == null) list.push('Release closes must be a valid date and time.');
+    const opens = parseIstLocal(values.release_opens_at), closes = parseIstLocal(values.release_closes_at);
+    if (opens != null && closes != null && closes < opens) list.push('Release closes must be on or after release opens.');
 
     const file = form.get('pdf');
     const pdf = file instanceof File && file.size > 0 ? file : null;
@@ -175,8 +269,8 @@ if (Astro.request.method === 'POST') {
       if (pdf && bytes) await files().put(key!, bytes, { metadata: { type: 'application/pdf' } });
       try {
         await db().prepare(
-          'UPDATE offers SET offer_number = ?, country = ?, field = ?, company = ?, min_weeks = ?, max_weeks = ?, deadline = ?, deadline_time = ?, description = ?, pdf_key = ?, bytes = ? WHERE id = ?',
-        ).bind(values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf ? pdf.size : key ? old.bytes : 0, editId).run();
+          'UPDATE offers SET offer_number = ?, country = ?, field = ?, company = ?, min_weeks = ?, max_weeks = ?, deadline = ?, deadline_time = ?, description = ?, pdf_key = ?, bytes = ?, source = ?, mode = ?, divisions = ?, release_opens_at = ?, release_closes_at = ? WHERE id = ?',
+        ).bind(values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf ? pdf.size : key ? old.bytes : 0, values.source, values.mode, values.divisions, values.release_opens_at, values.release_closes_at, editId).run();
         if (old.pdf_key && !key) await files().delete(old.pdf_key);
         return Astro.redirect(`/portal/admin?msg=edited&open=${editId}#offer-${editId}`);
       } catch (e) {
@@ -198,8 +292,8 @@ if (Astro.request.method === 'POST') {
       const key = pdf ? `offers/${id}.pdf` : null;
       try {
         await db().prepare(
-          'INSERT INTO offers (id, offer_number, country, field, company, min_weeks, max_weeks, deadline, deadline_time, description, pdf_key, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        ).bind(id, values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf?.size ?? 0).run();
+          'INSERT INTO offers (id, offer_number, country, field, company, min_weeks, max_weeks, deadline, deadline_time, description, pdf_key, bytes, source, mode, divisions, release_opens_at, release_closes_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ).bind(id, values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf?.size ?? 0, values.source, values.mode, values.divisions, values.release_opens_at, values.release_closes_at).run();
         if (key && bytes) await files().put(key, bytes, { metadata: { type: 'application/pdf' } });
         return Astro.redirect('/portal/admin?msg=released');
       } catch (e) {
@@ -259,7 +353,7 @@ const zipJob = (o: Offer, list: Application[]) =>
 ---
 
 <Layout title="Admin portfolio" footer={false}>
-  <PageIntro label="Portfolio" title="Admin <br />workspace." lede="Release offers, review each applicant's documents, mark who is selected, then download the Excel sheet and delete the offer to free space.">
+  <PageIntro label="Portfolio" title="Admin <br />workspace." lede="Release offers, rank applicants, nominate exactly one per offer, then download the Excel sheet and delete the offer to free space.">
     <PortalNav />
   </PageIntro>
 
@@ -282,8 +376,11 @@ const zipJob = (o: Offer, list: Application[]) =>
     {offers.length === 0 && <p class="muted">No offers yet.</p>}
     <ul class="rows">
       {offers.map((o) => {
-        const list = byOffer.get(o.id) ?? [];
-        const picked = list.filter((a) => a.selected).length;
+        const list = sortByRank(
+          (byOffer.get(o.id) ?? []).map((a) => ({ ...a, rank: a.rank == null ? null : Number(a.rank) })),
+        );
+        const picked = list.filter((a) => statusMeansSelected(parseApplicationStatus(a.status) ?? 'submitted')).length;
+        const nominee = list.find((a) => (parseApplicationStatus(a.status) ?? 'submitted') === 'nominated');
         return (
           <li id={`offer-${o.id}`}>
             <details open={openId === o.id || editId === o.id}>
@@ -291,10 +388,11 @@ const zipJob = (o: Offer, list: Application[]) =>
                 <span class="index">{o.offer_number}</span>
                 <span><strong>{o.country}</strong> <span class="muted">· {o.company} · {o.field}</span></span>
                 <span class={`tag tag--${isAccepting(o) ? 'live' : 'off'}`}>{status(o)}</span>
-                <span class="muted">{list.length} applicant{list.length === 1 ? '' : 's'}{picked > 0 && ` · ${picked} selected`}</span>
+                <span class="muted">{list.length} applicant{list.length === 1 ? '' : 's'}{picked > 0 && ` · ${picked} selected/nominated`}{nominee && ` · nominee ${nominee.name}`}</span>
               </summary>
               <div class="body stack">
                 <p class="muted">{weeks(o)} · Deadline {fmtDeadline(o)} (applications accepted until {graceHours} hours after)</p>
+                <p class="muted">{sourceLabel(parseOfferSource(o.source) ?? 'global')} · {modeLabel(parseInternshipMode(o.mode) ?? 'regular')} · {parseDivisions(o.divisions).length ? parseDivisions(o.divisions).join(', ') : 'All divisions'}{(o.release_opens_at || o.release_closes_at) && ` · Release ${o.release_opens_at || '…'} → ${o.release_closes_at || '…'}`}</p>
                 <details class="edit" open={editId === o.id}>
                   <summary class="link">Edit offer details</summary>
                   <form class="form" method="post" enctype="multipart/form-data">
@@ -343,10 +441,32 @@ const zipJob = (o: Offer, list: Application[]) =>
                 {list.length === 0 ? <p class="muted">No applications yet.</p> : (
                   <div class="table-wrap">
                     <table>
-                      <thead><tr><th>Name</th><th>Register no.</th><th>Contact</th><th>Attendance</th><th>Passport</th><th>Submitted</th><th>Documents</th><th>Proof of work</th><th>Selection</th></tr></thead>
+                      <thead><tr><th>Rank</th><th>Name</th><th>Register no.</th><th>Contact</th><th>Attendance</th><th>Passport</th><th>Submitted</th><th>Documents</th><th>Proof of work</th><th>Status</th><th>Nominate</th></tr></thead>
                       <tbody>
-                        {list.map((a) => (
-                          <tr class={a.selected ? 'picked' : ''}>
+                        {list.map((a) => {
+                          const appStatus = parseApplicationStatus(a.status) ?? 'submitted';
+                          const isNominee = appStatus === 'nominated';
+                          return (
+                          <tr class={isNominee ? 'nominee' : statusMeansSelected(appStatus) ? 'picked' : ''}>
+                            <td>
+                              <form method="post" class="rank-form">
+                                <input type="hidden" name="intent" value="rank" />
+                                <input type="hidden" name="id" value={a.id} />
+                                <label class="sr-only" for={`rank-${a.id}`}>Rank for {a.name}</label>
+                                <input
+                                  class="rank-input"
+                                  id={`rank-${a.id}`}
+                                  name="rank"
+                                  type="number"
+                                  min="1"
+                                  max="999"
+                                  inputmode="numeric"
+                                  placeholder="—"
+                                  value={a.rank ?? ''}
+                                  onchange="this.form.submit()"
+                                />
+                              </form>
+                            </td>
                             <td>{a.name}</td>
                             <td>{a.register_number}</td>
                             <td class="contact">
@@ -367,15 +487,31 @@ const zipJob = (o: Offer, list: Application[]) =>
                               )) : <span class="muted">—</span>}
                             </td>
                             <td>
-                              <form method="post">
-                                <input type="hidden" name="intent" value="select" />
+                              <form method="post" class="status-form">
+                                <input type="hidden" name="intent" value="status" />
                                 <input type="hidden" name="id" value={a.id} />
-                                <input type="hidden" name="selected" value={a.selected ? '0' : '1'} />
-                                <button class="pick" type="submit">{a.selected ? '✓ Selected · undo' : 'Select'}</button>
+                                <label class="sr-only" for={`status-${a.id}`}>Status for {a.name}</label>
+                                <select class="status-select" id={`status-${a.id}`} name="status" onchange="this.form.submit()">
+                                  {applicationStatuses.map((s) => (
+                                    <option value={s} selected={s === appStatus}>{statusLabel(s)}</option>
+                                  ))}
+                                </select>
                               </form>
                             </td>
+                            <td>
+                              {isNominee ? (
+                                <span class="muted">Nominee</span>
+                              ) : (
+                                <form method="post">
+                                  <input type="hidden" name="intent" value="nominate" />
+                                  <input type="hidden" name="id" value={a.id} />
+                                  <button class="pick" type="submit">Nominate</button>
+                                </form>
+                              )}
+                            </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -404,7 +540,7 @@ const zipJob = (o: Offer, list: Application[]) =>
       <form class="form panel" method="post" enctype="multipart/form-data">
         <input type="hidden" name="intent" value="member-import" />
         <p class="h2">Import a spreadsheet</p>
-        <p class="muted note">In Excel: File → Save As → CSV. In Google Sheets: File → Download → CSV. The first row needs the column titles <strong>Name</strong> and <strong>Email</strong>; <strong>Register number</strong> and <strong>Role</strong> are optional. Existing members are updated, nobody is removed, and a blank Role keeps their current role.</p>
+        <p class="muted note">In Excel: File → Save As → CSV. In Google Sheets: File → Download → CSV. The first row needs <strong>Name</strong> and <strong>Email</strong>; <strong>Register number</strong>, <strong>Role</strong>, and <strong>Division</strong> are optional. Existing members are updated, nobody is removed, and a blank Role keeps their current role.</p>
         <label class="field"><span>CSV file</span><input name="csv" type="file" accept=".csv,text/csv" required /></label>
         <div class="send"><button class="btn" type="submit">Import members</button></div>
       </form>
@@ -415,9 +551,16 @@ const zipJob = (o: Offer, list: Application[]) =>
         <label class="field"><span>Name</span><input name="name" required maxlength="100" /></label>
         <label class="field"><span>Email</span><input name="email" type="email" required placeholder={`name@${domain}`} pattern={`.+@${domain.replace(/\./g, '\\.')}`} /></label>
         <label class="field"><span>Register number (optional)</span><input name="reg" maxlength="15" /></label>
+        <label class="field">
+          <span>Division (optional)</span>
+          <select name="division">
+            <option value="">—</option>
+            {karunyaDivisions.map((d) => <option value={d}>{d}</option>)}
+          </select>
+        </label>
         <div class="send">
           <button class="btn" type="submit">Add member</button>
-          <p class="muted note">Added as a member. To make someone a portfolio head, change their role in the table below.</p>
+          <p class="muted note">Added as a member. Set their division so they only see matching offers. Change role below for portfolio heads.</p>
         </div>
       </form>
     </div>
@@ -425,7 +568,7 @@ const zipJob = (o: Offer, list: Application[]) =>
     {members.length > 0 && (
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Name</th><th>Email</th><th>Register no.</th><th>Role</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Register no.</th><th>Role / division</th><th></th></tr></thead>
           <tbody>
             {members.map((m) => {
               const locked = m.email === me.email || (!isSuper && m.role === 'super');
@@ -435,12 +578,18 @@ const zipJob = (o: Offer, list: Application[]) =>
                   <td>{m.email}</td>
                   <td>{m.register_number || <span class="muted">—</span>}</td>
                   <td>
-                    {locked ? <span class="muted">{m.role}{m.email === me.email ? ' (you)' : ''}</span> : (
-                      <form method="post" class="inline">
+                    {locked ? (
+                      <span class="muted">{m.role}{m.email === me.email ? ' (you)' : ''} · {m.division || 'no division'}</span>
+                    ) : (
+                      <form method="post" class="inline member-edit">
                         <input type="hidden" name="intent" value="member-role" />
                         <input type="hidden" name="email" value={m.email} />
                         <select name="role" aria-label={`Role for ${m.name}`}>
                           {roles.filter((r) => isSuper || r !== 'super').map((r) => <option selected={r === m.role}>{r}</option>)}
+                        </select>
+                        <select name="division" aria-label={`Division for ${m.name}`}>
+                          <option value="">No division</option>
+                          {karunyaDivisions.map((d) => <option value={d} selected={d === m.division}>{d}</option>)}
                         </select>
                         <button class="pick" type="submit">Save</button>
                       </form>
@@ -535,13 +684,17 @@ const zipJob = (o: Offer, list: Application[]) =>
   th, td { padding: var(--s-3) var(--s-4) var(--s-3) 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
   .docs, .proof { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
   .contact { display: grid; gap: var(--s-1); }
-  .pick { font: inherit; font-size: var(--fs-sm); color: var(--accent); cursor: pointer; }
   .picked td { background: #2e7d4f14; }
-  .picked .pick { color: #2e7d4f; }
+  .nominee td { background: #1f5f9a18; }
+  .rank-form, .status-form { margin: 0; }
+  .rank-input { width: 3.5rem; font: inherit; font-size: var(--fs-sm); }
+  .status-select { font: inherit; font-size: var(--fs-sm); max-width: 11rem; }
+  .pick { font: inherit; font-size: var(--fs-sm); color: var(--accent); cursor: pointer; background: none; border: 0; padding: 0; text-decoration: underline; }
   .member-tools { display: grid; gap: var(--s-5); }
   @media (min-width: 64rem) { .member-tools { grid-template-columns: 1fr 1fr; align-items: start; } }
-  .inline { display: flex; gap: var(--s-3); align-items: center; }
+  .inline { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; }
   .inline select { font: inherit; font-size: var(--fs-sm); background: transparent; color: inherit; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0.2em 0.4em; }
+  .member-edit select[name="division"] { max-width: 14rem; }
   .remove { color: #a8321f; }
   .edit { padding: var(--s-4) var(--s-5); border-radius: var(--r-sm); background: var(--surface); }
   .edit summary { cursor: pointer; }

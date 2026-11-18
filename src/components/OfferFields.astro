@@ -1,6 +1,14 @@
 ---
 // Offer form fields shared by "Release a new offer" and "Edit offer" in the Admin workspace.
-import { graceHours } from '../lib/members';
+import {
+  graceHours,
+  internshipModes,
+  karunyaDivisions,
+  modeLabel,
+  offerSources,
+  parseDivisions,
+  sourceLabel,
+} from '../lib/members';
 interface Props {
   v: Record<string, string | number | null | undefined>;
   minDate?: string;
@@ -8,6 +16,7 @@ interface Props {
 }
 const { v, minDate, hasPdf = false } = Astro.props;
 const val = (k: string) => (v[k] ?? '') as string;
+const selectedDivisions = new Set(parseDivisions(val('divisions')));
 ---
 
 <div class="row">
@@ -19,6 +28,20 @@ const val = (k: string) => (v[k] ?? '') as string;
   <label class="field"><span>Field of study</span><input name="field" required maxlength="100" placeholder="Mechanical Engineering" value={val('field')} /></label>
 </div>
 <div class="row">
+  <label class="field">
+    <span>Offer source</span>
+    <select name="source" required>
+      {offerSources.map((s) => <option value={s} selected={val('source') === s || (!val('source') && s === 'global')}>{sourceLabel(s)}</option>)}
+    </select>
+  </label>
+  <label class="field">
+    <span>Internship mode</span>
+    <select name="mode" required>
+      {internshipModes.map((m) => <option value={m} selected={val('mode') === m || (!val('mode') && m === 'regular')}>{modeLabel(m)}</option>)}
+    </select>
+  </label>
+</div>
+<div class="row">
   <label class="field"><span>Min duration (weeks)</span><input name="min_weeks" type="number" min="1" max="104" required value={val('min_weeks')} /></label>
   <label class="field"><span>Max duration (weeks)</span><input name="max_weeks" type="number" min="1" max="104" required value={val('max_weeks')} /></label>
 </div>
@@ -27,6 +50,23 @@ const val = (k: string) => (v[k] ?? '') as string;
   <label class="field"><span>Deadline time (India)</span><input name="deadline_time" type="time" required value={val('deadline_time') || '23:59'} /></label>
 </div>
 <p class="muted note">Students see this deadline. Applications are still accepted for {graceHours} hours after it, then the offer closes by itself.</p>
+<div class="row">
+  <label class="field"><span>Release opens (optional, India)</span><input name="release_opens_at" type="datetime-local" value={val('release_opens_at')} /></label>
+  <label class="field"><span>Release closes (optional, India)</span><input name="release_closes_at" type="datetime-local" value={val('release_closes_at')} /></label>
+</div>
+<p class="muted note">Leave blank to show the offer as soon as it is open. With a window, students only see it between these times.</p>
+<fieldset class="divisions">
+  <legend>Eligible divisions</legend>
+  <p class="muted note">Only active members in these divisions see this offer in the portal and can apply. Select at least one.</p>
+  <div class="division-grid">
+    {karunyaDivisions.map((d) => (
+      <label class="check">
+        <input type="checkbox" name="divisions" value={d} checked={selectedDivisions.has(d)} />
+        {d}
+      </label>
+    ))}
+  </div>
+</fieldset>
 <label class="field">
   <span>{hasPdf ? 'Replace offer PDF (optional, max 5 MB)' : 'Offer PDF (optional, max 5 MB)'}</span>
   <input name="pdf" type="file" accept=".pdf,application/pdf" />
@@ -36,4 +76,8 @@ const val = (k: string) => (v[k] ?? '') as string;
 
 <style>
   .check { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
+  .divisions { border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: var(--r-md, 0.5rem); padding: var(--s-4); margin: 0 0 var(--s-4); }
+  .divisions legend { padding: 0 var(--s-2); font-weight: 600; }
+  .division-grid { display: grid; gap: var(--s-2); margin-top: var(--s-3); }
+  @media (min-width: 40rem) { .division-grid { grid-template-columns: 1fr 1fr; } }
 </style>

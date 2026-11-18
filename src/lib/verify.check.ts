@@ -3,7 +3,38 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkFactsheet, checkPul, field, parseWeeks, readDoc, readMark, regionalLanguages } from './verify.ts';
 import { marksheetKind, parseLinks } from './files.ts';
-import { checkApplicant, checkIdToken, closesAt, fmtTime, home, readMembers, safeNext } from './members.ts';
+import {
+  applicationStatuses,
+  checkApplicant,
+  checkIdToken,
+  closesAt,
+  encodeDivisions,
+  canAccess,
+  exclusiveNominate,
+  fmtTime,
+  home,
+  hostStageLabel,
+  hostStages,
+  internshipModes,
+  isReleasedNow,
+  karunyaDivisions,
+  modeLabel,
+  offerSources,
+  offerVisibleTo,
+  parseApplicationStatus,
+  parseDivisions,
+  parseHostStage,
+  parseInternshipMode,
+  parseIstLocal,
+  parseOfferSource,
+  parseRank,
+  readMembers,
+  safeNext,
+  sortByRank,
+  sourceLabel,
+  statusLabel,
+  statusMeansSelected,
+} from './members.ts';
 
 // Offer deadline 8:30 PM IST (15:00 UTC) keeps accepting until 10:30 PM IST (17:00 UTC).
 assert.equal(closesAt('2026-10-25', '20:30'), Date.parse('2026-10-25T17:00:00Z'));
@@ -39,11 +70,109 @@ assert.equal(home('admin'), '/portal/admin');
 assert.equal(home('member'), '/portal');
 assert.equal(home('super'), '/portal');
 
+// Application status pipeline (admin sets; students only see the label).
+assert.deepEqual(applicationStatuses, [
+  'submitted',
+  'under_review',
+  'shortlisted',
+  'selected',
+  'waitlisted',
+  'not_selected',
+  'nominated',
+  'withdrawn',
+]);
+assert.equal(parseApplicationStatus('selected'), 'selected');
+assert.equal(parseApplicationStatus('under_review'), 'under_review');
+assert.equal(parseApplicationStatus('nope'), null);
+assert.equal(parseApplicationStatus(''), null);
+assert.equal(statusLabel('under_review'), 'Under review');
+assert.equal(statusLabel('not_selected'), 'Not selected');
+assert.equal(statusMeansSelected('selected'), true);
+assert.equal(statusMeansSelected('nominated'), true);
+assert.equal(statusMeansSelected('shortlisted'), false);
+assert.equal(statusMeansSelected('submitted'), false);
+
+// Selection desk: manual rank (1 = top) and exactly one nominee per offer.
+assert.equal(parseRank('1'), 1);
+assert.equal(parseRank(' 12 '), 12);
+assert.equal(parseRank(''), null);
+assert.equal(parseRank('0'), null);
+assert.equal(parseRank('1.5'), null);
+assert.equal(parseRank('nope'), null);
+assert.deepEqual(
+  sortByRank([
+    { id: 'c', rank: null, created_at: '2026-01-03' },
+    { id: 'a', rank: 2, created_at: '2026-01-01' },
+    { id: 'b', rank: 1, created_at: '2026-01-02' },
+  ]).map((x) => x.id),
+  ['b', 'a', 'c'],
+);
+assert.deepEqual(
+  exclusiveNominate(
+    [
+      { id: 'a', status: 'selected', host_stage: '' },
+      { id: 'b', status: 'nominated', host_stage: 'submitted_to_host' },
+      { id: 'c', status: 'shortlisted', host_stage: '' },
+    ],
+    'a',
+  ),
+  [
+    { id: 'a', status: 'nominated', host_stage: 'documents_pending' },
+    { id: 'b', status: 'selected', host_stage: '' },
+  ],
+);
+assert.deepEqual(exclusiveNominate([{ id: 'a', status: 'submitted' }], 'missing'), []);
+assert.equal(parseHostStage('accepted_by_host'), 'accepted_by_host');
+assert.equal(parseHostStage('nope'), null);
+assert.equal(hostStageLabel('documents_pending'), 'Documents pending');
+assert.equal(hostStages.length, 6);
+assert.equal(canAccess('admin', 'outgoing'), true);
+assert.equal(canAccess('outgoing', 'outgoing'), true);
+assert.equal(canAccess('hr', 'outgoing'), false);
+
+// Richer offers: source, mode, divisions, release window, division visibility.
+assert.ok(karunyaDivisions.includes('Computer Science and Engineering'));
+assert.equal(parseOfferSource('global'), 'global');
+assert.equal(parseOfferSource('nope'), null);
+assert.equal(parseInternshipMode('fcfs'), 'fcfs');
+assert.equal(parseInternshipMode('COBE'), null); // stored lowercase keys only
+assert.equal(sourceLabel('exchange'), 'Exchange Offer');
+assert.equal(modeLabel('cobe'), 'COBE');
+assert.deepEqual(parseDivisions(['Computer Science and Engineering', 'nope', 'Computer Science and Engineering']), [
+  'Computer Science and Engineering',
+]);
+assert.equal(encodeDivisions(['Water Institute', 'Agriculture']), 'Agriculture\nWater Institute');
+assert.equal(parseIstLocal('2026-11-17T20:30'), Date.parse('2026-11-17T20:30:00+05:30'));
+assert.equal(parseIstLocal(''), null);
+assert.equal(isReleasedNow({ release_opens_at: '', release_closes_at: '' }, Date.parse('2026-11-17T12:00:00+05:30')), true);
+assert.equal(isReleasedNow({ release_opens_at: '2026-11-18T00:00', release_closes_at: '' }, Date.parse('2026-11-17T12:00:00+05:30')), false);
+assert.equal(isReleasedNow({ release_opens_at: '', release_closes_at: '2026-11-17T10:00' }, Date.parse('2026-11-17T12:00:00+05:30')), false);
+assert.equal(
+  offerVisibleTo({ divisions: '', release_opens_at: '', release_closes_at: '', is_open: 1, deadline: '2099-01-01', deadline_time: '23:59' }, 'Computer Science and Engineering'),
+  true,
+);
+assert.equal(
+  offerVisibleTo(
+    { divisions: 'Computer Science and Engineering\nMechanical Engineering', release_opens_at: '', release_closes_at: '', is_open: 1, deadline: '2099-01-01', deadline_time: '23:59' },
+    'Agriculture',
+  ),
+  false,
+);
+assert.equal(
+  offerVisibleTo(
+    { divisions: 'Agriculture', release_opens_at: '', release_closes_at: '', is_open: 1, deadline: '2099-01-01', deadline_time: '23:59' },
+    'Agriculture',
+  ),
+  true,
+);
+assert.equal(offerSources.length, 3);
+assert.equal(internshipModes.length, 4);
+
 // Spreadsheet import (Excel CSV with BOM, quotes, semicolons tolerated).
 const sheet = readMembers('\uFEFFName,Email,Register Number,Role\r\n"Mary, Asha",ASHA@karunya.edu.in,urk21cs1,admin\r\nRahul,rahul@gmail.com,,\r\nNo Role,nr@karunya.edu.in,,\r\nBad,b@karunya.edu.in,,king\r\n');
 assert.deepEqual(sheet.rows, [
-  { email: 'asha@karunya.edu.in', name: 'Mary, Asha', reg: 'URK21CS1', role: 'admin' },
-  { email: 'nr@karunya.edu.in', name: 'No Role', reg: '', role: null },
+  { email: 'asha@karunya.edu.in', name: 'Mary, Asha', reg: 'URK21CS1', role: 'admin', division: null },
+  { email: 'nr@karunya.edu.in', name: 'No Role', reg: '', role: null, division: null },
 ]);
 assert.equal(sheet.errors.length, 2);
 assert.ok(readMembers('Email\nx@karunya.edu.in').errors[0].includes('Name'));

@@ -6,7 +6,7 @@ import PortalNav from '../../../components/PortalNav.astro';
 import { applicationsToday, dailyApplicationCap, db, esc, files, fmtDate, fmtDeadline, isAccepting, isUnique, storageCap, storageUsed, todayIST, weeks, type Offer } from '../../../lib/db';
 import { docKind, marksheetKind, maxLinksText, maxUpload, mime, parseLinks, type Kind } from '../../../lib/files';
 import { applyLimit } from '../../../lib/limit';
-import { checkApplicant } from '../../../lib/members';
+import { checkApplicant, offerVisibleTo } from '../../../lib/members';
 
 const member = Astro.locals.member!;
 const { id = '' } = Astro.params;
@@ -14,7 +14,8 @@ if (!/^[0-9a-f-]{36}$/i.test(id)) return Astro.rewrite('/404');
 const offer = await db().prepare('SELECT * FROM offers WHERE id = ?').bind(id).first<Offer>();
 if (!offer) return Astro.rewrite('/404');
 
-const accepting = isAccepting(offer);
+const accepting = offerVisibleTo(offer, member.division || '');
+const wrongDivision = isAccepting(offer) && !accepting;
 const already = await db().prepare('SELECT created_at FROM applications WHERE offer_id = ? AND email = ?').bind(offer.id, member.email).first<{ created_at: string }>();
 const errors: string[] = [];
 // Prefill personal details from the student's previous application, if any.
@@ -144,6 +145,10 @@ const rules = JSON.stringify({ offer_number: offer.offer_number, country: offer.
           <p><strong>Submitted.</strong> You applied to this offer on {fmtDate(already.created_at.slice(0, 10))}. Contact the Outgoing team if you need to replace your documents.</p>
           <p><a class="link" href="/portal">← Back to the Portal</a></p>
         </div>
+      ) : wrongDivision ? (
+        <p class="notice">This offer is only open to other divisions{member.division ? ` (your division is ${member.division})` : '. Ask Admin to set your division'}.</p>
+      ) : wrongDivision ? (
+        <p class="notice">This offer is only open to other divisions{member.division ? ` (your division is ${member.division})` : '. Ask Admin to set your division'}.</p>
       ) : !accepting ? (
         <p class="notice">This offer is no longer accepting applications.</p>
       ) : (

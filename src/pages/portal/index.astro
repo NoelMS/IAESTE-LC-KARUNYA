@@ -3,29 +3,30 @@ export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
-import { db, fmtDate, fmtDeadline, isAccepting, weeks, type Offer } from '../../lib/db';
+import { db, fmtDate, fmtDeadline, weeks, type Offer } from '../../lib/db';
+import { hostStageLabel, offerVisibleTo, parseApplicationStatus, parseHostStage, statusLabel } from '../../lib/members';
 
 const member = Astro.locals.member!;
 const [{ results: all }, { results: mine }] = await Promise.all([
   db().prepare('SELECT * FROM offers WHERE is_open = 1 ORDER BY deadline, deadline_time').all<Offer>(),
   db().prepare(
-    'SELECT a.created_at, o.id, o.offer_number, o.country, o.company FROM applications a JOIN offers o ON o.id = a.offer_id WHERE a.email = ? ORDER BY a.created_at DESC',
-  ).bind(member.email).all<{ created_at: string; id: string; offer_number: string; country: string; company: string }>(),
+    'SELECT a.created_at, a.status, a.rank, a.host_stage, o.id, o.offer_number, o.country, o.company FROM applications a JOIN offers o ON o.id = a.offer_id WHERE a.email = ? ORDER BY a.created_at DESC',
+  ).bind(member.email).all<{ created_at: string; status: string; rank: number | null; host_stage: string; id: string; offer_number: string; country: string; company: string }>(),
 ]);
-const offers = all.filter(isAccepting);
+const offers = all.filter((o) => offerVisibleTo(o, member.division || ''));
 const applied = new Set(mine.map((a) => a.id));
 const first = member.name.split(' ')[0];
 ---
 
 <Layout title="Portal" footer={false}>
-  <PageIntro label="Portal" title={`Hello, <br />${first.replace(/[&<>"']/g, '')}.`} lede="Apply for open IAESTE offers and keep track of what you've submitted.">
+  <PageIntro label="Portal" title={`Hello, <br />${first.replace(/[&<>"']/g, '')}.`} lede="Apply for open IAESTE offers for your division and keep track of what you've submitted.">
     <PortalNav />
   </PageIntro>
 
   <section class="container section-tight" aria-labelledby="open-title">
-    <p class="label" id="open-title">Live offers</p>
+    <p class="label" id="open-title">Live offers{member.division ? ` · ${member.division}` : ''}</p>
     {offers.length === 0 ? (
-      <p class="notice">No live offers right now. New offers appear here as soon as they're released.</p>
+      <p class="notice">{member.division ? 'No live offers for your division right now.' : 'No live offers right now.'} {!member.division && 'Ask Admin to set your division so division-mapped offers appear.'} New offers appear here as soon as they're released.</p>
     ) : (
       <ul class="rows list">
         {offers.map((o) => (
@@ -52,13 +53,17 @@ const first = member.name.split(' ')[0];
           <li class="row">
             <span class="index">{a.offer_number}</span>
             <span class="what"><strong>{a.country}</strong> <span class="muted">· {a.company}</span></span>
-            <span class="muted meta">Applied {fmtDate(a.created_at.slice(0, 10))}</span>
-            <span class="tag">Submitted</span>
+            <span class="muted meta">
+              Applied {fmtDate(a.created_at.slice(0, 10))}
+              {a.rank != null ? ` · Rank #${a.rank}` : ''}
+              {parseHostStage(a.host_stage) ? ` · ${hostStageLabel(parseHostStage(a.host_stage)!)}` : ''}
+            </span>
+            <span class="tag">{statusLabel(parseApplicationStatus(a.status) ?? 'submitted')}</span>
           </li>
         ))}
       </ul>
     )}
-    <p class="muted note">The committee reviews every application and contacts you by email with the result.</p>
+    <p class="muted note">Status updates here as the committee reviews your application. They may also contact you by email.</p>
   </section>
 </Layout>
 

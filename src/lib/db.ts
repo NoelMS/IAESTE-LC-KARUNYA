@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { closesAt, fmtTime } from './members';
+import { closesAt, fmtTime, isReleasedNow } from './members';
 
 export type Offer = {
   id: string;
@@ -14,6 +14,11 @@ export type Offer = {
   description: string;
   pdf_key: string | null;
   is_open: number; // SQLite boolean: 1 or 0
+  source: string; // exchange | global | reserved
+  mode: string; // regular | fcfs | cobe | remote
+  divisions: string; // newline-separated; blank = all members
+  release_opens_at: string; // YYYY-MM-DDTHH:MM India local, or blank
+  release_closes_at: string;
   created_at: string;
 };
 
@@ -31,7 +36,10 @@ export type Application = {
   pul_key: string;
   marksheet_key: string | null;
   links: string; // proof-of-work URLs, one per line
-  selected: number; // 1 = chosen by Admin
+  selected: number; // 1 when status is selected or nominated (kept for sort/export compat)
+  status: string; // submitted | under_review | shortlisted | selected | waitlisted | not_selected | nominated | withdrawn
+  rank: number | null; // 1 = top; null = unranked
+  host_stage: string; // blank until nominated; then documents_pending → … → accepted/rejected
   created_at: string;
 };
 
@@ -61,8 +69,9 @@ export const fmtBytes = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFi
 export const isUnique = (e: unknown) => String(e).includes('UNIQUE constraint failed');
 
 export const todayIST = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-// Open until Admin closes it or the deadline plus the grace period passes.
-export const isAccepting = (o: Offer) => o.is_open === 1 && Date.now() <= closesAt(o.deadline, o.deadline_time);
+// Open until Admin closes it, the release window ends, or the deadline plus grace passes.
+export const isAccepting = (o: Offer) =>
+  o.is_open === 1 && isReleasedNow(o) && Date.now() <= closesAt(o.deadline, o.deadline_time);
 export const fmtDeadline = (o: Offer) => `${fmtDate(o.deadline)}, ${fmtTime(o.deadline_time)}`;
 export const weeks = (o: Offer) => (o.min_weeks === o.max_weeks ? `${o.min_weeks} weeks` : `${o.min_weeks}–${o.max_weeks} weeks`);
 
