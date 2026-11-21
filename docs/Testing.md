@@ -101,6 +101,8 @@ Legend: `[ ]` not checked · `[x]` passed · `[!]` failed (note below)
 ## C2. Membership drive
 
 - [ ] Admin publishes a drive; non-member Google sign-in lands on `/portal/join`.
+- [ ] Admin **Edit** on a drive (`?drive=`) prefills the form; Save updates that drive (does not create a duplicate).
+- [ ] Cancel returns to a blank Add form.
 - [ ] Submit EoI; Admin moves status; **Approved** creates/updates Members row.
 - [ ] After approve, student can open `/portal` and see offers.
 - [ ] Outside drive window / unpublished → join shows no open drive.

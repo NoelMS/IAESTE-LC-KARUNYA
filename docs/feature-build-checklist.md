@@ -9,6 +9,7 @@ Legend: `[x]` done · `[ ]` todo · `[-]` skipped for now
 
 ### 01 Membership
 - [x] Membership drive (create window, fee, instructions)
+- [x] Membership drive edit-by-id (Admin `?drive=` prefill + upsert)
 - [x] Membership EoI review (payment verify / approve / reject)
 - [x] Student membership gate (non-members → `/portal/join`; members CSV/import still works)
 
@@ -67,7 +68,7 @@ Legend: `[x]` done · `[ ]` todo · `[-]` skipped for now
 - [x] Portfolio desks: admin, outgoing, hr, cma, incoming, faculty, president, pr, finance
 
 ## Suggested next feature
-Optional polish: notify on nominate/host stage; SMTP provider for outbox; full stipend calendar engine.
+Optional polish: notify on nominate/host stage; SMTP provider for outbox; full stipend calendar engine; heavy media KV.
 
 ## Log
 | Date | Feature | Notes |
@@ -87,3 +88,4 @@ Optional polish: notify on nominate/host stage; SMTP provider for outbox; full s
 | 2026-11-21 | Offer lifecycle | draft/scheduled/released/closed; is_open kept in sync |
 | 2026-11-21 | Membership drive + EoI | /portal/join; Admin review; approve → members |
 | 2026-11-21 | Ops pack | campaigns, audit, outbox, notifications, next steps, president/pr/finance/hr, workspace |
+| 2026-11-21 | Membership drive edit-by-id | Admin Edit link `?drive=`; form prefill; same-row upsert |

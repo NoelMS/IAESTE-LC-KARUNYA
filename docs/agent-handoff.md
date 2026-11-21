@@ -1,94 +1,84 @@
-# Agent handoff — continue from CLI session
+# Agent handoff — continue in Cursor IDE
 
 **Repo:** `D:\iaeste-lc-karunya` (Astro 7 + Cloudflare Workers / D1 / KV)  
-**Product:** IAESTE LC Karunya portal (ours). Testing site = ideas only, not a rewrite.  
-**Mode that was active:** Ponytail (smallest complete change). Prefer that unless told otherwise.  
-**Last built (local):** migration `0018` applied; `npm run check:verify` passed.  
-**Ship still needed if not done:** `npm run db:remote` then deploy (migrations through `0018`).
+**Product:** IAESTE LC Karunya portal (ours). Testing site = ideas only.  
+**Mode:** Ponytail (smallest complete change) until user says stop.  
+**Last built (local):** migration `0019` applied; `npm run check:verify` passed.  
+**You must still:** `npm run db:remote` then deploy (through `0019`) before production use.
 
-## How to continue in Cursor IDE
+## Open this folder in IDE
 
-1. **File → Open Folder** → `D:\iaeste-lc-karunya` (same git repo).
-2. Start a **new Agent chat** in the IDE.
-3. Paste a starter prompt like:
+1. **File → Open Folder** → `D:\iaeste-lc-karunya`
+2. New Agent chat. Paste:
 
 ```
-Continue portal feature port from testing site.
-Read docs/agent-handoff.md, docs/feature-build-checklist.md, docs/Testing.md, CLAUDE.md.
-Build the next suggested features (or ask which). Keep changes minimal; reuse existing portal patterns.
+Continue IAESTE LC Karunya portal.
+Read docs/agent-handoff.md, docs/feature-build-checklist.md, docs/Testing.md.
+Ops pack (0019) is done locally — do not rebuild it.
+Next: only what I ask, or optional polish listed in handoff.
+Keep diffs minimal; reuse portal patterns. Ponytail unless I say stop.
 ```
 
-4. Optionally attach those files with `@docs/agent-handoff.md` `@docs/feature-build-checklist.md`.
-5. **Commit + push** uncommitted work from the CLI session first if you want the IDE/cloud agent on a clean baseline (ask before committing if unsure).
+3. Attach `@docs/agent-handoff.md` `@docs/feature-build-checklist.md` if useful.
+4. Commit from CLI/IDE only when you ask — uncommitted ops work may still be local.
 
-Chat history from CLI does **not** auto-appear in IDE. This file + the checklist **are** the durable context.
+CLI chat history does **not** carry over. This file + checklist are the durable context.
 
-## Conventions (do not fight these)
+## Conventions
 
-- Portal naming: **Incoming** (not Inbound), role `incoming`, route `/portal/incoming`.
-- Roles: `member | admin | outgoing | hr | cma | incoming | faculty | super`.
-- Admin also opens Outgoing / CMA / Incoming. Faculty only `/portal/faculty`.
-- Pure rules in `src/lib/members.ts`; self-check via `npm run check:verify`.
-- Migrations in `migrations/` (`0008`–`0018` for this port). Apply local/remote with `npm run db:local` / `npm run db:remote`.
-- Free-plan guards: KV size/writes, no server-side PDF parse (`verify.ts` is browser-only).
-- Explain workflows simply + deeply before big builds; often ship **2 features at a time**.
-- Docs to update when shipping: `docs/feature-build-checklist.md`, `docs/Testing.md`.
+- UI name **Incoming** (not Inbound). SQL table may still be `inbound_candidates`.
+- Roles: `member | admin | outgoing | hr | cma | incoming | faculty | president | pr | finance | super`
+- Admin also opens Outgoing / CMA / Incoming. Super opens everything; super home → `/portal/workspace`.
+- Pure rules: `src/lib/members.ts`. Check: `npm run check:verify`.
+- Migrations `0008`–`0019`. Local/remote: `npm run db:local` / `npm run db:remote`.
+- Free plan: no SMTP (outbox is queue + manual mark); lean media links only; KV caps in `db.ts`.
+- Update `docs/feature-build-checklist.md` + `docs/Testing.md` when shipping.
 
-## Done in this port (high level)
+## Done (ops pack — do not redo)
 
-| Area | Where |
-|------|--------|
-| Application statuses + selection desk (rank/nominate) | Admin, `members.ts` |
-| Richer offers + divisions + release window | Admin, portal, apply |
-| Host → pre-departure → internship stages | `/portal/outgoing` |
-| CMA visa library | `/portal/cma`, `/portal/visa` |
-| Incoming candidates + faculty offers + AGC link | `/portal/incoming` |
-| Incoming academics + enrolment + attendance/marks | `/portal/incoming` |
-| Faculty self-submit | `/portal/faculty` |
-| Offer lifecycle draft/scheduled/released/closed | Admin + visibility helpers |
-| Membership drive + EoI | Admin `#membership`, `/portal/join` |
+| Area | Path / note |
+|------|-------------|
+| Faculty campaigns | `/portal/incoming/campaigns`; faculty submit needs open published window |
+| Audit log | `/portal/admin/audit` + `writeAudit` on key Admin/EoI/role/campaign/outbox/PR/finance actions |
+| Email outbox | `/portal/admin/outbox` — queue only |
+| Notifications | `/portal/notifications` (role-change + EoI approve notify) |
+| Next Steps | `/portal/next-steps` via `nextStepsFor` |
+| Workspace tiles | `/portal/workspace` |
+| President | `/portal/president` read-only counts |
+| HR | `/portal/hr` directory + drives + EoI list (no approve) |
+| PR | `/portal/pr` media_posts draft/publish |
+| Finance | `/portal/finance` stipend_records (no bank transfer) |
 
-## Remaining from testing site
+Also earlier: statuses, selection, host/travel/internship, CMA, Incoming academics, faculty self-submit, lifecycle, membership drive/EoI.
 
-**Still todo**
-- Faculty **campaigns** (self-submit exists)
-- More roles with real tools: President, PR, Finance, …
-- Audit log
-- Email outbox
-- In-portal notifications + Next Steps
-- President read-only dashboard
-- HR tools beyond stub
-- Workspace launcher / dashboard tiles
-- Drive **edit-by-id** polish (add-only form today)
+## Optional next (only if asked)
 
-**Parked (`[-]` — heavy / later)**
-- Inbound stipend engine (calendar, invoices, policy)
-- Media submit → verify → PR → showcase (KV pressure)
+- Wire more `writeAudit` / `writeNotification` (nominate, host stage, …)
+- SMTP provider for outbox (currently manual Mark sent)
+- Un-park: full stipend calendar engine; heavy media KV factory
+- Commit + `db:remote` + deploy
 
-**Suggested next (checklist):** in-portal notifications / email outbox — or President/PR stubs with real tools.
+## Just shipped (local)
 
-## Recent migrations
+- Membership drive **edit-by-id** on `/portal/admin#membership` (`?drive=<id>` Edit → prefill → upsert).
 
-- `0013` internship + CMA role/visa_guides  
-- `0014` inbound_candidates (+ later role rename)  
-- `0015` faculty_offers  
-- `0016` inbound→incoming + academics  
-- `0017` faculty submitted_by + attendance/marks  
-- `0018` offer lifecycle + membership_drives / membership_eois  
+## Migrations
 
-SQL table `inbound_candidates` kept that name; UI says Incoming.
+- `0013`–`0018` — internship/CMA/Incoming/faculty/lifecycle/membership  
+- **`0019`** — roles rebuild (president/pr/finance), `faculty_campaigns`, `audit_log`, `notifications`, `email_outbox`, `media_posts`, `stipend_records`, `faculty_offers.campaign_id`
 
 ## Key files
 
-- `CLAUDE.md` — commands + architecture  
-- `src/lib/members.ts` — roles, stages, visibility, EoI, lifecycle  
-- `src/lib/db.ts` — types, caps, `isAccepting`  
-- `src/middleware.ts` — `/portal/join` open to non-members with session  
-- `docs/feature-build-checklist.md` — source of truth for done/todo  
-- `docs/Testing.md` — manual test checklist  
+- `CLAUDE.md` — commands  
+- `src/lib/members.ts` — roles, `canAccess`, `home`, campaigns, next steps, workspace tiles  
+- `src/lib/db.ts` — types + `writeAudit` / `writeNotification` / `queueEmail`  
+- `src/middleware.ts` — portfolio gate via `canAccess`  
+- `docs/feature-build-checklist.md` — done/todo source of truth  
+- `docs/Testing.md` — section **H. Ops desks**
 
-## Workflow reminders for next builds
+## First actions in IDE (recommended)
 
-1. **Notifications / email:** needs a send path (Workers + provider); start with in-portal store if email is deferred.  
-2. **Finance / media:** only if user explicitly un-parks; media hits free KV limits.  
-3. Prefer extending existing desks (`admin`, `incoming`, …) over new frameworks.
+1. Confirm folder is `D:\iaeste-lc-karunya`.
+2. Run `npm run check:verify` once.
+3. If deploying: `npm run db:remote` then your usual deploy.
+4. Smoke-test section H in `docs/Testing.md` with real Google roles.

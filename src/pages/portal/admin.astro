@@ -41,6 +41,16 @@ const me = Astro.locals.member!;
 const isSuper = me.role === 'super';
 const memberErrors: string[] = [];
 let memberNotice = '';
+const driveErrors: string[] = [];
+let driveEditId = '';
+const driveValues = {
+  title: '',
+  fee_note: '',
+  instructions: '',
+  opens_at: '',
+  closes_at: '',
+  published: '1',
+};
 
 const messages: Record<string, string> = {
   'member-added': 'Member added. They can now sign in with Google.',
@@ -345,19 +355,20 @@ if (Astro.request.method === 'POST') {
 
   // ---------- membership drive + EoI ----------
   if (form.get('intent') === 'drive-save') {
-    const id = get('id', 36) || crypto.randomUUID();
-    const title = get('title', 120);
-    const fee_note = get('fee_note', 400);
-    const instructions = get('instructions', 2000);
-    const opens_at = get('opens_at', 20);
-    const closes_at = get('closes_at', 20);
-    const published = form.get('published') === '1' ? 1 : 0;
-    if (!title) memberErrors.push('Enter a drive title.');
-    if (opens_at && parseIstLocal(opens_at) == null) memberErrors.push('Drive opens must be a valid date and time.');
-    if (closes_at && parseIstLocal(closes_at) == null) memberErrors.push('Drive closes must be a valid date and time.');
-    const o = parseIstLocal(opens_at), c = parseIstLocal(closes_at);
-    if (o != null && c != null && c < o) memberErrors.push('Drive closes must be on or after opens.');
-    if (!memberErrors.length) {
+    driveEditId = get('id', 36);
+    driveValues.title = get('title', 120);
+    driveValues.fee_note = get('fee_note', 400);
+    driveValues.instructions = get('instructions', 2000);
+    driveValues.opens_at = get('opens_at', 20);
+    driveValues.closes_at = get('closes_at', 20);
+    driveValues.published = form.get('published') === '1' ? '1' : '0';
+    if (!driveValues.title) driveErrors.push('Enter a drive title.');
+    if (driveValues.opens_at && parseIstLocal(driveValues.opens_at) == null) driveErrors.push('Drive opens must be a valid date and time.');
+    if (driveValues.closes_at && parseIstLocal(driveValues.closes_at) == null) driveErrors.push('Drive closes must be a valid date and time.');
+    const o = parseIstLocal(driveValues.opens_at), c = parseIstLocal(driveValues.closes_at);
+    if (o != null && c != null && c < o) driveErrors.push('Drive closes must be on or after opens.');
+    if (!driveErrors.length) {
+      const id = driveEditId || crypto.randomUUID();
       await db()
         .prepare(
           `INSERT INTO membership_drives (id, title, fee_note, instructions, opens_at, closes_at, published, updated_at)
@@ -367,7 +378,7 @@ if (Astro.request.method === 'POST') {
              opens_at = excluded.opens_at, closes_at = excluded.closes_at, published = excluded.published,
              updated_at = excluded.updated_at`,
         )
-        .bind(id, title, fee_note, instructions, opens_at, closes_at, published)
+        .bind(id, driveValues.title, driveValues.fee_note, driveValues.instructions, driveValues.opens_at, driveValues.closes_at, Number(driveValues.published))
         .run();
       return Astro.redirect('/portal/admin?msg=drive-saved#membership');
     }
@@ -462,6 +473,17 @@ try {
   eois = e;
 } catch (e) {
   console.error(e);
+}
+
+if (!driveEditId) driveEditId = Astro.url.searchParams.get('drive') ?? '';
+const editingDrive = drives.find((d) => d.id === driveEditId);
+if (editingDrive && Astro.request.method !== 'POST') {
+  driveValues.title = editingDrive.title;
+  driveValues.fee_note = editingDrive.fee_note;
+  driveValues.instructions = editingDrive.instructions;
+  driveValues.opens_at = editingDrive.opens_at;
+  driveValues.closes_at = editingDrive.closes_at;
+  driveValues.published = editingDrive.published ? '1' : '0';
 }
 
 // What the browser needs to build an offer's ZIP: each applicant's id and which documents (with file type) exist.
@@ -675,19 +697,24 @@ const zipJob = (o: Offer, list: Application[]) =>
     <p class="label" id="membership-title">Membership drive ({drives.length})</p>
     <p class="muted note">Publish a join window. Non-members who sign in with Google go to <a class="link" href="/portal/join">/portal/join</a>. Approving an EoI adds them to Members.</p>
 
-    <details class="panel" open={drives.length === 0}>
-      <summary class="h2">Add / edit drive</summary>
+    <details class="panel" open={drives.length === 0 || !!driveEditId || driveErrors.length > 0}>
+      <summary class="h2">{driveEditId && editingDrive ? 'Edit drive' : 'Add drive'}</summary>
       <form class="form" method="post">
         <input type="hidden" name="intent" value="drive-save" />
-        <label class="field"><span>Title</span><input name="title" required maxlength="120" placeholder="IAESTE membership 2026" /></label>
+        {driveEditId && editingDrive && <input type="hidden" name="id" value={driveEditId} />}
+        {driveErrors.length > 0 && <div class="notice notice--error" role="alert"><ul>{driveErrors.map((e) => <li>{e}</li>)}</ul></div>}
+        <label class="field"><span>Title</span><input name="title" required maxlength="120" placeholder="IAESTE membership 2026" value={driveValues.title} /></label>
         <div class="row">
-          <label class="field"><span>Opens (optional, India)</span><input name="opens_at" type="datetime-local" /></label>
-          <label class="field"><span>Closes (optional, India)</span><input name="closes_at" type="datetime-local" /></label>
+          <label class="field"><span>Opens (optional, India)</span><input name="opens_at" type="datetime-local" value={driveValues.opens_at} /></label>
+          <label class="field"><span>Closes (optional, India)</span><input name="closes_at" type="datetime-local" value={driveValues.closes_at} /></label>
         </div>
-        <label class="field"><span>Fee note</span><textarea name="fee_note" maxlength="400" rows="2" placeholder="Pay ₹… to … and keep the receipt."></textarea></label>
-        <label class="field"><span>Instructions</span><textarea name="instructions" maxlength="2000" rows="3"></textarea></label>
-        <label class="check"><input type="checkbox" name="published" value="1" checked /> Published (open for EoIs when in window)</label>
-        <div class="send"><button class="btn" type="submit">Save drive</button></div>
+        <label class="field"><span>Fee note</span><textarea name="fee_note" maxlength="400" rows="2" placeholder="Pay ₹… to … and keep the receipt.">{driveValues.fee_note}</textarea></label>
+        <label class="field"><span>Instructions</span><textarea name="instructions" maxlength="2000" rows="3">{driveValues.instructions}</textarea></label>
+        <label class="check"><input type="checkbox" name="published" value="1" checked={driveValues.published === '1'} /> Published (open for EoIs when in window)</label>
+        <div class="send">
+          <button class="btn" type="submit">{driveEditId && editingDrive ? 'Save changes' : 'Save drive'}</button>
+          {driveEditId && editingDrive && <a class="link" href="/portal/admin#membership">Cancel</a>}
+        </div>
       </form>
     </details>
 
@@ -704,7 +731,8 @@ const zipJob = (o: Offer, list: Application[]) =>
                 </td>
                 <td class="muted">{d.opens_at || '…'} → {d.closes_at || '…'}</td>
                 <td>{isDriveOpenNow(d) ? 'Open now' : d.published ? 'Published (outside window)' : 'Unpublished'}</td>
-                <td>
+                <td class="actions">
+                  <a class="link" href={`/portal/admin?drive=${d.id}#membership`}>Edit</a>
                   <form method="post" onsubmit="return confirm('Delete this drive and its EoIs?')">
                     <input type="hidden" name="intent" value="drive-delete" />
                     <input type="hidden" name="id" value={d.id} />
