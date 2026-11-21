@@ -11,9 +11,17 @@ export const GET: APIRoute = async ({ url, cookies, redirect }) => {
   const result = await finishGoogle(url.origin, url, saved);
   if ('error' in result) return redirect(`/portal/login?error=${result.error}`);
 
-  const member = await db().prepare('SELECT * FROM members WHERE email = ?').bind(result.email).first<Member>();
-  if (!member) return redirect('/portal/login?error=notmember');
+  // Session for any verified @karunya.edu.in account; non-members go to /portal/join.
+  cookies.set(sessionCookie, makeSession(result.email), {
+    httpOnly: true,
+    secure: url.protocol === 'https:',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: sessionAge,
+  });
 
-  cookies.set(sessionCookie, makeSession(member.email), { httpOnly: true, secure: url.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: sessionAge });
+  const member = await db().prepare('SELECT * FROM members WHERE email = ?').bind(result.email).first<Member>();
+  if (!member) return redirect('/portal/join');
+
   return redirect(safeNext(oauthNext(saved)) ?? home(member.role));
 };

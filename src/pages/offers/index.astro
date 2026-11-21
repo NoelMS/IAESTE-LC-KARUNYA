@@ -7,7 +7,7 @@ import { db, fmtDeadline, isAccepting, weeks, type Offer } from '../../lib/db';
 let offers: Offer[] = [];
 let failed = false;
 try {
-  const { results } = await db().prepare('SELECT * FROM offers WHERE is_open = 1 ORDER BY deadline, deadline_time').all<Offer>();
+  const { results } = await db().prepare('SELECT * FROM offers ORDER BY deadline, deadline_time').all<Offer>();
   offers = results.filter(isAccepting);
 } catch (e) {
   console.error(e);

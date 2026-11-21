@@ -1,0 +1,223 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import PortalNav from '../../components/PortalNav.astro';
+import { db, files, fmtBytes, isUnique, storageCap, storageUsed, type VisaGuide } from '../../lib/db';
+import { normalizeCountry } from '../../lib/members';
+
+const messages: Record<string, string> = {
+  saved: 'Visa guide saved.',
+  deleted: 'Visa guide deleted.',
+  published: 'Publication updated.',
+};
+
+const errors: string[] = [];
+const values: Record<string, string> = { country: '', title: '', body: '', published: '0' };
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const get = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+  const intent = String(form.get('intent') ?? '');
+
+  if (intent === 'save') {
+    const id = get('id', 36) || crypto.randomUUID();
+    const country = normalizeCountry(get('country', 80));
+    const title = get('title', 120);
+    const body = get('body', 8000);
+    const published = form.get('published') === '1' ? 1 : 0;
+    values.country = country;
+    values.title = title;
+    values.body = body;
+    values.published = published ? '1' : '0';
+
+    if (!country) errors.push('Enter a country name.');
+    if (!title) errors.push('Enter a short title.');
+    if (!body) errors.push('Enter the guidance text.');
+
+    const old = await db().prepare('SELECT pdf_key, bytes FROM visa_guides WHERE id = ?').bind(id).first<{ pdf_key: string | null; bytes: number }>();
+    const removePdf = form.get('remove_pdf') === '1';
+    const file = form.get('pdf');
+    const pdf = file instanceof File && file.size > 0 ? file : null;
+    let bytes: Uint8Array | null = null;
+    if (pdf) {
+      bytes = new Uint8Array(await pdf.arrayBuffer());
+      const magic = bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+      if (pdf.size > 5 * 1024 * 1024) errors.push('The PDF must be under 5 MB.');
+      else if (!magic) errors.push('The attachment must be a PDF.');
+      else if ((await storageUsed()) - (old?.pdf_key ? old.bytes : 0) + pdf.size > storageCap)
+        errors.push('File storage is full. Remove old offer/guide PDFs or skip the attachment.');
+    }
+
+    if (!errors.length) {
+      const key = pdf ? `visa/${id}.pdf` : removePdf ? null : old?.pdf_key ?? null;
+      const size = pdf ? pdf.size : key ? old?.bytes ?? 0 : 0;
+      try {
+        if (pdf && bytes) await files().put(key!, bytes, { metadata: { type: 'application/pdf' } });
+        await db()
+          .prepare(
+            `INSERT INTO visa_guides (id, country, title, body, pdf_key, bytes, published, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+             ON CONFLICT (id) DO UPDATE SET
+               country = excluded.country,
+               title = excluded.title,
+               body = excluded.body,
+               pdf_key = excluded.pdf_key,
+               bytes = excluded.bytes,
+               published = excluded.published,
+               updated_at = excluded.updated_at`,
+          )
+          .bind(id, country, title, body, key, size, published)
+          .run();
+        // Country uniqueness is separate UNIQUE — map conflict
+        if (old?.pdf_key && !key) await files().delete(old.pdf_key);
+        return Astro.redirect('/portal/cma?msg=saved');
+      } catch (e) {
+        if (isUnique(e)) errors.push(`A guide for "${country}" already exists. Edit that one instead.`);
+        else {
+          console.error(e);
+          errors.push('Could not save the guide. Please try again.');
+        }
+      }
+    }
+  }
+
+  if (intent === 'delete') {
+    const id = get('id', 36);
+    const row = await db().prepare('SELECT pdf_key FROM visa_guides WHERE id = ?').bind(id).first<{ pdf_key: string | null }>();
+    if (row?.pdf_key) await files().delete(row.pdf_key);
+    await db().prepare('DELETE FROM visa_guides WHERE id = ?').bind(id).run();
+    return Astro.redirect('/portal/cma?msg=deleted');
+  }
+
+  if (intent === 'toggle') {
+    const id = get('id', 36);
+    const published = form.get('published') === '1' ? 1 : 0;
+    await db()
+      .prepare(`UPDATE visa_guides SET published = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`)
+      .bind(published, id)
+      .run();
+    return Astro.redirect('/portal/cma?msg=published');
+  }
+}
+
+let guides: VisaGuide[] = [];
+let failed = false;
+try {
+  const { results } = await db().prepare('SELECT * FROM visa_guides ORDER BY country COLLATE NOCASE').all<VisaGuide>();
+  guides = results;
+} catch (e) {
+  console.error(e);
+  failed = true;
+}
+
+const editId = Astro.url.searchParams.get('edit') ?? '';
+const editing = guides.find((g) => g.id === editId);
+if (editing && Astro.request.method !== 'POST') {
+  values.country = editing.country;
+  values.title = editing.title;
+  values.body = editing.body;
+  values.published = editing.published ? '1' : '0';
+}
+const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
+---
+
+<Layout title="CMA portfolio" footer={false}>
+  <PageIntro
+    label="Portfolio"
+    title="CMA <br />workspace."
+    lede="Visa guidance library. Publish per-country instructions for students. This does not clear anyone for travel — Outgoing still owns pre-departure."
+  >
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container stack section-tight">
+    {msg && <p class="notice notice--ok" role="status">{msg}</p>}
+    {failed && <p class="notice notice--error" role="alert">Couldn't load visa guides. Apply migration 0013 if this is a new column set.</p>}
+
+    <details class="panel" open={errors.length > 0 || !!editId || guides.length === 0}>
+      <summary class="h2">{editId ? 'Edit visa guide' : 'Add visa guide'}</summary>
+      <form class="form" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="intent" value="save" />
+        {editId && <input type="hidden" name="id" value={editId} />}
+        {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
+        <div class="row">
+          <label class="field"><span>Country</span><input name="country" required maxlength="80" placeholder="Germany" value={values.country} /></label>
+          <label class="field"><span>Title</span><input name="title" required maxlength="120" placeholder="Student visa overview" value={values.title} /></label>
+        </div>
+        <label class="field"><span>Guidance</span><textarea name="body" required maxlength="8000" rows="8" placeholder="Steps, links, embassy notes…">{values.body}</textarea></label>
+        <label class="field">
+          <span>{editing?.pdf_key ? 'Replace PDF (optional, max 5 MB)' : 'Reference PDF (optional, max 5 MB)'}</span>
+          <input name="pdf" type="file" accept=".pdf,application/pdf" />
+        </label>
+        {editing?.pdf_key && <label class="check"><input type="checkbox" name="remove_pdf" value="1" /> Remove current PDF</label>}
+        <label class="check"><input type="checkbox" name="published" value="1" checked={values.published === '1'} /> Published (visible to members on Visa guidance)</label>
+        <div class="send">
+          <button class="btn" type="submit">{editId ? 'Save changes' : 'Add guide'}</button>
+          {editId && <a class="link" href="/portal/cma">Cancel edit</a>}
+        </div>
+      </form>
+    </details>
+
+    <p class="label">Guides ({guides.length})</p>
+    <p class="muted note">Members read published guides at <a class="link" href="/portal/visa">/portal/visa</a>.</p>
+    {guides.length === 0 && !failed ? (
+      <p class="notice">No visa guides yet.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Country</th><th>Title</th><th>Status</th><th>PDF</th><th></th></tr></thead>
+          <tbody>
+            {guides.map((g) => (
+              <tr>
+                <td><strong>{g.country}</strong></td>
+                <td>{g.title}</td>
+                <td>
+                  <form method="post" class="inline">
+                    <input type="hidden" name="intent" value="toggle" />
+                    <input type="hidden" name="id" value={g.id} />
+                    <input type="hidden" name="published" value={g.published ? '0' : '1'} />
+                    <button class="pick" type="submit">{g.published ? 'Published · unpublish' : 'Draft · publish'}</button>
+                  </form>
+                </td>
+                <td>
+                  {g.pdf_key
+                    ? <a class="link" href={`/portal/cma/pdf?id=${g.id}`} target="_blank" rel="noopener">PDF ↓ ({fmtBytes(g.bytes)})</a>
+                    : <span class="muted">—</span>}
+                </td>
+                <td class="actions">
+                  <a class="link" href={`/portal/cma?edit=${g.id}`}>Edit</a>
+                  <form method="post" onsubmit="return confirm('Delete this visa guide?')">
+                    <input type="hidden" name="intent" value="delete" />
+                    <input type="hidden" name="id" value={g.id} />
+                    <button class="pick remove" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Layout>
+
+<style>
+  .section-tight { padding-bottom: var(--s-8); }
+  .stack { display: flex; flex-direction: column; gap: var(--s-4); }
+  .panel { border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: var(--r-md, 0.5rem); padding: var(--s-4); }
+  .form { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
+  .row { display: grid; gap: var(--s-3); }
+  @media (min-width: 40rem) { .row { grid-template-columns: 1fr 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 0.35rem; font-size: var(--fs-sm); }
+  .field input, .field textarea { font: inherit; }
+  .check { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
+  .send { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th, td { text-align: left; padding: 0.65rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); vertical-align: top; }
+  .inline { display: inline; margin: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+  .pick { font: inherit; font-size: var(--fs-sm); color: var(--accent); cursor: pointer; background: none; border: 0; padding: 0; text-decoration: underline; }
+  .remove { color: #9b2c2c; }
+</style>

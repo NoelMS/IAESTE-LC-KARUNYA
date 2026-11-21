@@ -1,0 +1,77 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import PortalNav from '../../components/PortalNav.astro';
+import { db, fmtBytes, type VisaGuide } from '../../lib/db';
+
+let guides: VisaGuide[] = [];
+let failed = false;
+try {
+  const { results } = await db()
+    .prepare('SELECT * FROM visa_guides WHERE published = 1 ORDER BY country COLLATE NOCASE')
+    .all<VisaGuide>();
+  guides = results;
+} catch (e) {
+  console.error(e);
+  failed = true;
+}
+
+const openId = Astro.url.searchParams.get('id') ?? '';
+const open = guides.find((g) => g.id === openId) ?? guides[0];
+---
+
+<Layout title="Visa guidance" footer={false}>
+  <PageIntro
+    label="Portal"
+    title="Visa <br />guidance."
+    lede="Country notes published by CMA. This is guidance only — Outgoing still owns pre-departure clearance."
+  >
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container stack section-tight">
+    {failed && <p class="notice notice--error" role="alert">Couldn't load visa guides right now.</p>}
+    {!failed && guides.length === 0 && <p class="notice">No published visa guides yet. Check back after CMA adds one.</p>}
+
+    {guides.length > 0 && (
+      <div class="layout">
+        <nav class="countries" aria-label="Countries">
+          <p class="label">Countries</p>
+          <ul class="list">
+            {guides.map((g) => (
+              <li>
+                <a class:list={['link', { current: open?.id === g.id }]} href={`/portal/visa?id=${g.id}`}>{g.country}</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        {open && (
+          <article class="guide">
+            <p class="label">{open.country}</p>
+            <h2 class="h2">{open.title}</h2>
+            <div class="body">{open.body}</div>
+            {open.pdf_key && (
+              <p>
+                <a class="btn" href={`/portal/visa/pdf?id=${open.id}`} target="_blank" rel="noopener">
+                  Download PDF <span class="muted">({fmtBytes(open.bytes)})</span>
+                </a>
+              </p>
+            )}
+          </article>
+        )}
+      </div>
+    )}
+  </section>
+</Layout>
+
+<style>
+  .section-tight { padding-bottom: var(--s-8); }
+  .stack { display: flex; flex-direction: column; gap: var(--s-4); }
+  .layout { display: grid; gap: var(--s-5); }
+  @media (min-width: 48rem) { .layout { grid-template-columns: 14rem 1fr; align-items: start; } }
+  .list { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+  .current { font-weight: 600; }
+  .guide { display: flex; flex-direction: column; gap: var(--s-3); }
+  .body { display: flex; flex-direction: column; gap: var(--s-3); font-size: var(--fs-sm); max-width: 42rem; white-space: pre-wrap; }
+</style>

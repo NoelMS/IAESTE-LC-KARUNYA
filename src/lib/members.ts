@@ -1,18 +1,84 @@
 // Pure rules for who may sign in and where they go. No Cloudflare imports, so `npm run check:verify` can test it.
 
 export const domain = 'karunya.edu.in';
-export const portfolios = ['outgoing', 'hr', 'admin'] as const;
+export const portfolios = [
+  'outgoing',
+  'hr',
+  'admin',
+  'cma',
+  'incoming',
+  'faculty',
+  'president',
+  'pr',
+  'finance',
+] as const;
 export type Portfolio = (typeof portfolios)[number];
 export type Role = Portfolio | 'super' | 'member';
-export const roles: Role[] = ['member', 'admin', 'outgoing', 'hr', 'super'];
+export const roles: Role[] = [
+  'member',
+  'admin',
+  'outgoing',
+  'hr',
+  'cma',
+  'incoming',
+  'faculty',
+  'president',
+  'pr',
+  'finance',
+  'super',
+];
 export type Member = { email: string; name: string; register_number: string; role: Role; division: string; created_at: string };
 
-/** Admin also opens Outgoing — they nominate, then track host cases there. */
+/** Admin also opens Outgoing / CMA / Incoming; Super opens everything. */
 export const canAccess = (role: Role | null | undefined, p: Portfolio) =>
-  role === 'super' || role === p || (p === 'outgoing' && role === 'admin');
+  role === 'super' ||
+  role === p ||
+  (p === 'outgoing' && role === 'admin') ||
+  (p === 'cma' && role === 'admin') ||
+  (p === 'incoming' && role === 'admin');
 
-/** Where a member lands after signing in. */
-export const home = (role: Role) => (role === 'admin' || role === 'outgoing' || role === 'hr' ? `/portal/${role}` : '/portal');
+const portfolioHomes: Role[] = ['admin', 'outgoing', 'hr', 'cma', 'incoming', 'faculty', 'president', 'pr', 'finance'];
+
+/** Where a member lands after signing in. Super → workspace launcher. */
+export const home = (role: Role) =>
+  role === 'super' ? '/portal/workspace' : portfolioHomes.includes(role) ? `/portal/${role}` : '/portal';
+
+export type NextStep = { title: string; detail: string; href: string };
+
+/** Role-based Next Steps (navigation aid — not proof of completion). */
+export const nextStepsFor = (role: Role): NextStep[] => {
+  const common: NextStep[] = [
+    { title: 'Check notifications', detail: 'Read portal updates for your account.', href: '/portal/notifications' },
+    { title: 'Open workspace launcher', detail: 'Jump to any desk you can access.', href: '/portal/workspace' },
+  ];
+  const byRole: Partial<Record<Role, NextStep[]>> = {
+    member: [
+      { title: 'Browse live offers', detail: 'Apply while deadlines and release windows allow.', href: '/portal' },
+      { title: 'Visa guidance', detail: 'Read CMA country notes (guidance only).', href: '/portal/visa' },
+    ],
+    admin: [
+      { title: 'Membership & offers', detail: 'Review EoIs, release offers, manage members.', href: '/portal/admin' },
+      { title: 'Audit log', detail: 'Inspect recorded portal actions.', href: '/portal/admin/audit' },
+      { title: 'Email outbox', detail: 'Queue and track outbound messages.', href: '/portal/admin/outbox' },
+    ],
+    outgoing: [{ title: 'Host & travel desk', detail: 'Advance host, pre-departure and internship stages.', href: '/portal/outgoing' }],
+    incoming: [
+      { title: 'Incoming desk', detail: 'Candidates, faculty offers, academics.', href: '/portal/incoming' },
+      { title: 'Faculty campaigns', detail: 'Open/close faculty offer generation windows.', href: '/portal/incoming/campaigns' },
+    ],
+    faculty: [{ title: 'Submit faculty offers', detail: 'Draft or submit placements while a campaign is open.', href: '/portal/faculty' }],
+    cma: [{ title: 'Visa library', detail: 'Publish per-country guidance.', href: '/portal/cma' }],
+    hr: [{ title: 'HR directory', detail: 'Review membership roster and open drives.', href: '/portal/hr' }],
+    president: [{ title: 'President overview', detail: 'Read-only institutional counts and links.', href: '/portal/president' }],
+    pr: [{ title: 'PR media desk', detail: 'Draft and publish showcase posts.', href: '/portal/pr' }],
+    finance: [{ title: 'Stipend register', detail: 'Record stipend invoices (no bank transfer).', href: '/portal/finance' }],
+    super: [
+      { title: 'Admin workspace', detail: 'Full control of members and offers.', href: '/portal/admin' },
+      { title: 'Audit & outbox', detail: 'Security trail and email queue.', href: '/portal/admin/audit' },
+    ],
+  };
+  return [...(byRole[role] ?? []), ...common];
+};
 
 /** Only same-site portal paths, so a crafted ?next= can't send people elsewhere. */
 export const safeNext = (next: string | null | undefined) => (next && /^\/portal(\/|$|\?)/.test(next) && !next.startsWith('//') ? next : null);
@@ -105,25 +171,31 @@ export function sortByRank<T extends { rank: number | null; created_at: string }
   });
 }
 
-export type NominateUpdate = { id: string; status: ApplicationStatus; host_stage: string };
+export type NominateUpdate = {
+  id: string;
+  status: ApplicationStatus;
+  host_stage: string;
+  travel_stage: string;
+  internship_stage: string;
+};
 
 /**
  * Nominate `nomineeId` and demote any other nominated applicant on the same offer to selected.
- * New nominee starts host coordination at documents_pending; demoted nominees clear host_stage.
+ * New nominee starts host coordination at documents_pending; demoted nominees clear host/travel/internship.
  * Returns only rows that need a write.
  */
 export function exclusiveNominate(
-  apps: { id: string; status: ApplicationStatus; host_stage?: string }[],
+  apps: { id: string; status: ApplicationStatus; host_stage?: string; travel_stage?: string; internship_stage?: string }[],
   nomineeId: string,
 ): NominateUpdate[] {
   if (!apps.some((a) => a.id === nomineeId)) return [];
   const out: NominateUpdate[] = [];
   for (const a of apps) {
     if (a.id === nomineeId) {
-      if (a.status !== 'nominated' || a.host_stage !== 'documents_pending')
-        out.push({ id: a.id, status: 'nominated', host_stage: 'documents_pending' });
+      if (a.status !== 'nominated' || a.host_stage !== 'documents_pending' || a.travel_stage || a.internship_stage)
+        out.push({ id: a.id, status: 'nominated', host_stage: 'documents_pending', travel_stage: '', internship_stage: '' });
     } else if (a.status === 'nominated') {
-      out.push({ id: a.id, status: 'selected', host_stage: '' });
+      out.push({ id: a.id, status: 'selected', host_stage: '', travel_stage: '', internship_stage: '' });
     }
   }
   return out;
@@ -154,6 +226,336 @@ export const parseHostStage = (raw: string | null | undefined): HostStage | null
   hostStages.includes(raw as HostStage) ? (raw as HostStage) : null;
 
 export const hostStageLabel = (stage: HostStage) => hostStageLabels[stage];
+
+/**
+ * Host accepted → open/keep pre-departure pipeline. Any other host stage clears travel.
+ * Returns the travel_stage value to store alongside the new host_stage.
+ */
+export const travelStageForHost = (host: HostStage, currentTravel: string | null | undefined): string => {
+  if (host !== 'accepted_by_host') return '';
+  return parseTravelStage(currentTravel) ?? 'preparing_documents';
+};
+
+// ---------- pre-departure / travel clearance (after host acceptance) ----------
+
+export const travelStages = [
+  'preparing_documents',
+  'evidence_reviewed',
+  'resubmission_requested',
+  'cleared',
+] as const;
+export type TravelStage = (typeof travelStages)[number];
+
+const travelStageLabels: Record<TravelStage, string> = {
+  preparing_documents: 'Preparing documents',
+  evidence_reviewed: 'Evidence reviewed',
+  resubmission_requested: 'Resubmission requested',
+  cleared: 'Cleared for pre-departure',
+};
+
+export const parseTravelStage = (raw: string | null | undefined): TravelStage | null =>
+  travelStages.includes(raw as TravelStage) ? (raw as TravelStage) : null;
+
+export const travelStageLabel = (stage: TravelStage) => travelStageLabels[stage];
+
+/**
+ * Cleared for pre-departure → open/keep internship pipeline. Any other travel stage clears it.
+ */
+export const internshipStageForTravel = (travel: TravelStage | '', currentInternship: string | null | undefined): string => {
+  if (travel !== 'cleared') return '';
+  return parseInternshipStage(currentInternship) ?? 'arrival_pending';
+};
+
+// ---------- outbound internship (after pre-departure clearance) ----------
+
+export const internshipStages = ['arrival_pending', 'in_progress', 'under_review', 'completed'] as const;
+export type InternshipStage = (typeof internshipStages)[number];
+
+const internshipStageLabels: Record<InternshipStage, string> = {
+  arrival_pending: 'Arrival pending',
+  in_progress: 'In progress',
+  under_review: 'Under review',
+  completed: 'Completed',
+};
+
+export const parseInternshipStage = (raw: string | null | undefined): InternshipStage | null =>
+  internshipStages.includes(raw as InternshipStage) ? (raw as InternshipStage) : null;
+
+export const internshipStageLabel = (stage: InternshipStage) => internshipStageLabels[stage];
+
+/** Normalise a country label for the visa library (trim + collapse spaces). */
+export const normalizeCountry = (raw: string) => raw.trim().replace(/\s+/g, ' ').slice(0, 80);
+
+// ---------- faculty exchange offers (internal; feed Incoming when Ready for AGC) ----------
+
+export const facultyOfferStatuses = [
+  'draft',
+  'under_review',
+  'revision_required',
+  'ready_for_agc',
+  'rejected',
+] as const;
+export type FacultyOfferStatus = (typeof facultyOfferStatuses)[number];
+
+const facultyOfferStatusLabels: Record<FacultyOfferStatus, string> = {
+  draft: 'Draft',
+  under_review: 'Under review',
+  revision_required: 'Revision required',
+  ready_for_agc: 'Ready for AGC',
+  rejected: 'Rejected',
+};
+
+export const parseFacultyOfferStatus = (raw: string | null | undefined): FacultyOfferStatus | null =>
+  facultyOfferStatuses.includes(raw as FacultyOfferStatus) ? (raw as FacultyOfferStatus) : null;
+
+export const facultyOfferStatusLabel = (status: FacultyOfferStatus) => facultyOfferStatusLabels[status];
+
+/** Faculty may edit their offer only while draft or revision requested (not after Ready for AGC). */
+export const facultyMayEditOffer = (status: FacultyOfferStatus | string) =>
+  status === 'draft' || status === 'revision_required';
+
+/** Statuses a faculty member is allowed to set on their own offer. */
+export const facultySettableStatuses = ['draft', 'under_review'] as const;
+export type FacultySettableStatus = (typeof facultySettableStatuses)[number];
+export const parseFacultySettableStatus = (raw: string | null | undefined): FacultySettableStatus | null =>
+  facultySettableStatuses.includes(raw as FacultySettableStatus) ? (raw as FacultySettableStatus) : null;
+
+export type FacultyOfferInput = {
+  title: string;
+  supervisor: string;
+  division: string;
+  research: string;
+  slots: string;
+};
+
+export type FacultyOfferValue = {
+  title: string;
+  supervisor: string;
+  division: string;
+  research: string;
+  slots: number;
+};
+
+/** Committee-registered faculty placement. Division must be on the Karunya list when set. */
+export function checkFacultyOffer(input: FacultyOfferInput): { value?: FacultyOfferValue; errors: string[] } {
+  const errors: string[] = [];
+  const title = input.title.trim().replace(/\s+/g, ' ').slice(0, 160);
+  const supervisor = input.supervisor.trim().replace(/\s+/g, ' ').slice(0, 120);
+  const division = input.division.trim();
+  const research = input.research.trim().replace(/\s+/g, ' ').slice(0, 400);
+  const slotsRaw = input.slots.trim();
+  const slots = Number(slotsRaw);
+
+  if (title.length < 2) errors.push('Enter an offer / project title.');
+  if (supervisor.length < 2) errors.push('Enter the faculty supervisor’s name.');
+  if (division && !karunyaDivisions.includes(division as (typeof karunyaDivisions)[number]))
+    errors.push('Choose a Karunya division, or leave it blank.');
+  if (!slotsRaw || !Number.isInteger(slots) || slots < 1 || slots > 20) errors.push('Slots must be a whole number from 1 to 20.');
+
+  return errors.length ? { errors } : { value: { title, supervisor, division, research, slots }, errors };
+}
+
+// ---------- incoming candidates (international students coming to Karunya) ----------
+
+export const incomingStages = [
+  'registered',
+  'under_review',
+  'accepted',
+  'arrived',
+  'active',
+  'completed',
+  'withdrawn',
+  'not_accepted',
+] as const;
+export type IncomingStage = (typeof incomingStages)[number];
+
+const incomingStageLabels: Record<IncomingStage, string> = {
+  registered: 'Registered',
+  under_review: 'Under review',
+  accepted: 'Accepted',
+  arrived: 'Arrived',
+  active: 'Internship active',
+  completed: 'Completed',
+  withdrawn: 'Withdrawn',
+  not_accepted: 'Not accepted',
+};
+
+export const parseIncomingStage = (raw: string | null | undefined): IncomingStage | null =>
+  incomingStages.includes(raw as IncomingStage) ? (raw as IncomingStage) : null;
+
+export const incomingStageLabel = (stage: IncomingStage) => incomingStageLabels[stage];
+
+export type IncomingInput = {
+  fullName: string;
+  email: string;
+  nationality: string;
+  homeUniversity: string;
+  discipline: string;
+  internshipTitle: string;
+  proposedStart: string;
+  proposedEnd: string;
+  supervisor: string;
+  notes: string;
+};
+
+export type IncomingCandidateValue = {
+  fullName: string;
+  email: string;
+  nationality: string;
+  homeUniversity: string;
+  discipline: string;
+  internshipTitle: string;
+  proposedStart: string;
+  proposedEnd: string;
+  supervisor: string;
+  notes: string;
+};
+
+/** International incoming student fields. Email may be any domain (not only Karunya). */
+export function checkIncomingCandidate(input: IncomingInput): { value?: IncomingCandidateValue; errors: string[] } {
+  const errors: string[] = [];
+  const fullName = input.fullName.trim().replace(/\s+/g, ' ').slice(0, 100);
+  const email = input.email.trim().toLowerCase().slice(0, 200);
+  const nationality = input.nationality.trim().replace(/\s+/g, ' ').slice(0, 60);
+  const homeUniversity = input.homeUniversity.trim().replace(/\s+/g, ' ').slice(0, 120);
+  const discipline = input.discipline.trim().replace(/\s+/g, ' ').slice(0, 120);
+  const internshipTitle = input.internshipTitle.trim().replace(/\s+/g, ' ').slice(0, 160);
+  const proposedStart = input.proposedStart.trim();
+  const proposedEnd = input.proposedEnd.trim();
+  const supervisor = input.supervisor.trim().replace(/\s+/g, ' ').slice(0, 120);
+  const notes = input.notes.trim().slice(0, 2000);
+
+  if (fullName.length < 2) errors.push('Enter the student’s full name as on their passport.');
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)) errors.push('Enter a valid student email.');
+  if (!/^[\p{L} .'-]{2,60}$/u.test(nationality)) errors.push('Enter nationality, for example German.');
+  if (homeUniversity.length < 2) errors.push('Enter the home university.');
+  if (proposedStart && !/^\d{4}-\d{2}-\d{2}$/.test(proposedStart)) errors.push('Proposed start must be a date.');
+  if (proposedEnd && !/^\d{4}-\d{2}-\d{2}$/.test(proposedEnd)) errors.push('Proposed end must be a date.');
+  if (proposedStart && proposedEnd && proposedEnd < proposedStart) errors.push('Proposed end must be on or after the start date.');
+
+  return errors.length
+    ? { errors }
+    : {
+        value: {
+          fullName,
+          email,
+          nationality,
+          homeUniversity,
+          discipline,
+          internshipTitle,
+          proposedStart,
+          proposedEnd,
+          supervisor,
+          notes,
+        },
+        errors,
+      };
+}
+
+// ---------- incoming academics (courses / projects + enrolment) ----------
+
+export const incomingActivityKinds = ['lab', 'project'] as const;
+export type IncomingActivityKind = (typeof incomingActivityKinds)[number];
+export const incomingActivityStatuses = ['open', 'closed'] as const;
+export type IncomingActivityStatus = (typeof incomingActivityStatuses)[number];
+export const incomingEnrolmentStatuses = ['enrolled', 'completed', 'withdrawn'] as const;
+export type IncomingEnrolmentStatus = (typeof incomingEnrolmentStatuses)[number];
+
+const activityKindLabels: Record<IncomingActivityKind, string> = {
+  lab: 'Laboratory course',
+  project: 'Internship / project',
+};
+const activityStatusLabels: Record<IncomingActivityStatus, string> = {
+  open: 'Open',
+  closed: 'Closed',
+};
+const enrolmentStatusLabels: Record<IncomingEnrolmentStatus, string> = {
+  enrolled: 'Enrolled',
+  completed: 'Completed',
+  withdrawn: 'Withdrawn',
+};
+
+export const parseIncomingActivityKind = (raw: string | null | undefined): IncomingActivityKind | null =>
+  incomingActivityKinds.includes(raw as IncomingActivityKind) ? (raw as IncomingActivityKind) : null;
+export const parseIncomingActivityStatus = (raw: string | null | undefined): IncomingActivityStatus | null =>
+  incomingActivityStatuses.includes(raw as IncomingActivityStatus) ? (raw as IncomingActivityStatus) : null;
+export const parseIncomingEnrolmentStatus = (raw: string | null | undefined): IncomingEnrolmentStatus | null =>
+  incomingEnrolmentStatuses.includes(raw as IncomingEnrolmentStatus) ? (raw as IncomingEnrolmentStatus) : null;
+
+export const incomingActivityKindLabel = (k: IncomingActivityKind) => activityKindLabels[k];
+export const incomingActivityStatusLabel = (s: IncomingActivityStatus) => activityStatusLabels[s];
+export const incomingEnrolmentStatusLabel = (s: IncomingEnrolmentStatus) => enrolmentStatusLabels[s];
+
+export type IncomingActivityInput = {
+  code: string;
+  title: string;
+  kind: string;
+  instructor: string;
+  startDate: string;
+  endDate: string;
+  venue: string;
+  scheduleNote: string;
+};
+
+export type IncomingActivityValue = {
+  code: string;
+  title: string;
+  kind: IncomingActivityKind;
+  instructor: string;
+  startDate: string;
+  endDate: string;
+  venue: string;
+  scheduleNote: string;
+};
+
+/** Marks / assessment note on an enrolment (committee or instructor enters). */
+export function checkEnrolmentAssessment(input: { marks: string; assessmentNote: string }): {
+  value?: { marks: string; assessmentNote: string };
+  errors: string[];
+} {
+  const errors: string[] = [];
+  const marks = input.marks.trim().replace(/\s+/g, ' ').slice(0, 40);
+  const assessmentNote = input.assessmentNote.trim().slice(0, 800);
+  if (marks && !/^[\p{L}\p{N} .+\/%-]{1,40}$/u.test(marks)) errors.push('Marks should be a short grade or score, for example 85 or A.');
+  return errors.length ? { errors } : { value: { marks, assessmentNote }, errors };
+}
+
+/** One attendance session for an enrolment. */
+export function checkAttendanceSession(input: { sessionDate: string; present: string; note: string }): {
+  value?: { sessionDate: string; present: number; note: string };
+  errors: string[];
+} {
+  const errors: string[] = [];
+  const sessionDate = input.sessionDate.trim();
+  const note = input.note.trim().slice(0, 200);
+  const present = input.present === '1' || input.present === 'on' ? 1 : 0;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) errors.push('Enter the session date.');
+  return errors.length ? { errors } : { value: { sessionDate, present, note }, errors };
+}
+
+export function checkIncomingActivity(input: IncomingActivityInput): { value?: IncomingActivityValue; errors: string[] } {
+  const errors: string[] = [];
+  const code = input.code.trim().replace(/\s+/g, ' ').slice(0, 40);
+  const title = input.title.trim().replace(/\s+/g, ' ').slice(0, 160);
+  const kind = parseIncomingActivityKind(input.kind);
+  const instructor = input.instructor.trim().replace(/\s+/g, ' ').slice(0, 120);
+  const startDate = input.startDate.trim();
+  const endDate = input.endDate.trim();
+  const venue = input.venue.trim().replace(/\s+/g, ' ').slice(0, 120);
+  const scheduleNote = input.scheduleNote.trim().slice(0, 800);
+
+  if (code.length < 2) errors.push('Enter a course / activity code.');
+  if (title.length < 2) errors.push('Enter a course / project title.');
+  if (!kind) errors.push('Choose Laboratory course or Internship / project.');
+  if (instructor.length < 2) errors.push('Enter the instructor’s name.');
+  if (startDate && !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) errors.push('Start date must be a date.');
+  if (endDate && !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) errors.push('End date must be a date.');
+  if (startDate && endDate && endDate < startDate) errors.push('End date must be on or after the start date.');
+
+  return errors.length
+    ? { errors }
+    : { value: { code, title, kind: kind!, instructor, startDate, endDate, venue, scheduleNote }, errors };
+}
 
 // ---------- richer offers (source, mode, divisions, release window) ----------
 
@@ -232,20 +634,127 @@ export const isReleasedNow = (o: ReleaseWindow, now = Date.now()) => {
   return true;
 };
 
+export const offerLifecycles = ['draft', 'scheduled', 'released', 'closed'] as const;
+export type OfferLifecycle = (typeof offerLifecycles)[number];
+const offerLifecycleLabels: Record<OfferLifecycle, string> = {
+  draft: 'Draft',
+  scheduled: 'Scheduled',
+  released: 'Released',
+  closed: 'Closed',
+};
+export const parseOfferLifecycle = (raw: string | null | undefined): OfferLifecycle | null =>
+  offerLifecycles.includes(raw as OfferLifecycle) ? (raw as OfferLifecycle) : null;
+export const offerLifecycleLabel = (l: OfferLifecycle) => offerLifecycleLabels[l];
+/** Keep legacy is_open column aligned: only Released is “open” for old code paths. */
+export const isOpenForLifecycle = (l: OfferLifecycle) => (l === 'released' ? 1 : 0);
+
 export type OfferVisibility = ReleaseWindow & {
   divisions: string;
   is_open: number;
+  lifecycle?: string;
   deadline: string;
   deadline_time: string;
 };
 
-/** Open + deadline grace + release window + division map (blank divisions = all members). */
+/** Lifecycle + deadline grace + release window + division map (blank divisions = all members). */
 export const offerVisibleTo = (o: OfferVisibility, memberDivision: string, now = Date.now()) => {
-  if (o.is_open !== 1 || now > closesAt(o.deadline, o.deadline_time) || !isReleasedNow(o, now)) return false;
+  const life = parseOfferLifecycle(o.lifecycle) ?? (o.is_open === 1 ? 'released' : 'closed');
+  if (life === 'draft' || life === 'closed') return false;
+  if (life !== 'scheduled' && life !== 'released') return false;
+  if (now > closesAt(o.deadline, o.deadline_time) || !isReleasedNow(o, now)) return false;
   const allowed = parseDivisions(o.divisions);
   if (!allowed.length) return true;
   return allowed.includes(memberDivision.trim());
 };
+
+// ---------- membership drive + EoI ----------
+
+export const eoiStatuses = [
+  'submitted',
+  'payment_verification',
+  'clarification',
+  'approved',
+  'rejected',
+] as const;
+export type EoiStatus = (typeof eoiStatuses)[number];
+const eoiStatusLabels: Record<EoiStatus, string> = {
+  submitted: 'Submitted',
+  payment_verification: 'Payment verification',
+  clarification: 'Clarification',
+  approved: 'Approved',
+  rejected: 'Rejected',
+};
+export const parseEoiStatus = (raw: string | null | undefined): EoiStatus | null =>
+  eoiStatuses.includes(raw as EoiStatus) ? (raw as EoiStatus) : null;
+export const eoiStatusLabel = (s: EoiStatus) => eoiStatusLabels[s];
+
+export type DriveWindow = { published: number; opens_at: string; closes_at: string };
+/** Published drive whose optional IST window includes now. */
+export const isDriveOpenNow = (d: DriveWindow, now = Date.now()) => {
+  if (d.published !== 1) return false;
+  const opens = parseIstLocal(d.opens_at);
+  const closes = parseIstLocal(d.closes_at);
+  if (opens != null && now < opens) return false;
+  if (closes != null && now > closes) return false;
+  return true;
+};
+
+export type CampaignWindow = DriveWindow;
+/** Published faculty campaign whose optional IST window includes now. */
+export const isCampaignOpenNow = (c: CampaignWindow, now = Date.now()) => isDriveOpenNow(c, now);
+
+export const mediaPlatforms = ['youtube', 'facebook', 'instagram', 'other'] as const;
+export type MediaPlatform = (typeof mediaPlatforms)[number];
+export const parseMediaPlatform = (raw: string | null | undefined): MediaPlatform | null =>
+  mediaPlatforms.includes(raw as MediaPlatform) ? (raw as MediaPlatform) : null;
+
+export const stipendStatuses = ['draft', 'approved', 'paid', 'void'] as const;
+export type StipendStatus = (typeof stipendStatuses)[number];
+export const parseStipendStatus = (raw: string | null | undefined): StipendStatus | null =>
+  stipendStatuses.includes(raw as StipendStatus) ? (raw as StipendStatus) : null;
+export const stipendStatusLabel = (s: StipendStatus) =>
+  ({ draft: 'Draft', approved: 'Approved', paid: 'Paid', void: 'Void' })[s];
+
+export const outboxStatuses = ['queued', 'sent', 'failed'] as const;
+export type OutboxStatus = (typeof outboxStatuses)[number];
+export const parseOutboxStatus = (raw: string | null | undefined): OutboxStatus | null =>
+  outboxStatuses.includes(raw as OutboxStatus) ? (raw as OutboxStatus) : null;
+
+/** Workspace launcher tiles (role-gated by canAccess / member path). */
+export const workspaceTiles = [
+  { id: 'portal', title: 'Member portal', detail: 'Live offers and my applications.', href: '/portal', roles: null },
+  { id: 'next-steps', title: 'My Next Steps', detail: 'Role checklist (navigation aid).', href: '/portal/next-steps', roles: null },
+  { id: 'notifications', title: 'Notifications', detail: 'In-portal updates for your account.', href: '/portal/notifications', roles: null },
+  { id: 'visa', title: 'Visa guidance', detail: 'Published CMA country notes.', href: '/portal/visa', roles: null },
+  { id: 'admin', title: 'Admin', detail: 'Members, offers, membership review.', href: '/portal/admin', portfolio: 'admin' as const },
+  { id: 'outgoing', title: 'Outgoing', detail: 'Host, travel and internship stages.', href: '/portal/outgoing', portfolio: 'outgoing' as const },
+  { id: 'incoming', title: 'Incoming', detail: 'Candidates, faculty offers, academics.', href: '/portal/incoming', portfolio: 'incoming' as const },
+  { id: 'faculty', title: 'Faculty', detail: 'Submit internal exchange placements.', href: '/portal/faculty', portfolio: 'faculty' as const },
+  { id: 'cma', title: 'CMA', detail: 'Consular visa guidance library.', href: '/portal/cma', portfolio: 'cma' as const },
+  { id: 'hr', title: 'HR', detail: 'Membership directory and open drives.', href: '/portal/hr', portfolio: 'hr' as const },
+  { id: 'president', title: 'President', detail: 'Read-only institutional overview.', href: '/portal/president', portfolio: 'president' as const },
+  { id: 'pr', title: 'Public Relations', detail: 'Media showcase posts.', href: '/portal/pr', portfolio: 'pr' as const },
+  { id: 'finance', title: 'Finance', detail: 'Stipend invoice register (records only).', href: '/portal/finance', portfolio: 'finance' as const },
+  { id: 'audit', title: 'Audit log', detail: 'Append-only action trail.', href: '/portal/admin/audit', portfolio: 'admin' as const },
+  { id: 'outbox', title: 'Email outbox', detail: 'Queued outbound messages.', href: '/portal/admin/outbox', portfolio: 'admin' as const },
+] as const;
+
+export type EoiInput = { name: string; registerNumber: string; division: string; note: string };
+export function checkEoi(input: EoiInput): {
+  value?: { name: string; registerNumber: string; division: string; note: string };
+  errors: string[];
+} {
+  const errors: string[] = [];
+  const name = input.name.trim().replace(/\s+/g, ' ').slice(0, 100);
+  const registerNumber = input.registerNumber.trim().toUpperCase().slice(0, 15);
+  const division = input.division.trim();
+  const note = input.note.trim().slice(0, 1000);
+  if (name.length < 2) errors.push('Enter your full name.');
+  if (!registerNumber) errors.push('Enter your register number.');
+  if (division && !karunyaDivisions.includes(division as (typeof karunyaDivisions)[number]))
+    errors.push('Choose a Karunya division, or leave it blank.');
+  return errors.length ? { errors } : { value: { name, registerNumber, division, note }, errors };
+}
 
 // ---------- applicant details (apply form) ----------
 

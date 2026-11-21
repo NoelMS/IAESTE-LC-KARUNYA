@@ -7,7 +7,17 @@ import { portfolios, type Portfolio } from '../../lib/auth';
 
 const { portfolio } = Astro.params;
 if (!portfolios.includes(portfolio as Portfolio)) return Astro.rewrite('/404');
-const titles = { outgoing: 'Outgoing', hr: 'HR', admin: 'Admin' } as const;
+const titles = {
+  outgoing: 'Outgoing',
+  hr: 'HR',
+  admin: 'Admin',
+  cma: 'CMA',
+  incoming: 'Incoming',
+  faculty: 'Faculty',
+  president: 'President',
+  pr: 'PR',
+  finance: 'Finance',
+} as const;
 const title = titles[portfolio as Portfolio];
 ---
 

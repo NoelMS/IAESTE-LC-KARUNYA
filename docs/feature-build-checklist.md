@@ -8,18 +8,19 @@ Legend: `[x]` done · `[ ]` todo · `[-]` skipped for now
 ## Pipeline modules (from testing site)
 
 ### 01 Membership
-- [ ] Membership drive (create window, fee, instructions)
-- [ ] Membership EoI review (payment verify / approve / reject)
-- [ ] Student membership gate (non-members cannot see offers) — we already gate via `members` CSV; drive UI still open
+- [x] Membership drive (create window, fee, instructions)
+- [x] Membership EoI review (payment verify / approve / reject)
+- [x] Student membership gate (non-members → `/portal/join`; members CSV/import still works)
 
 ### 02 Faculty Offers
-- [-] Faculty offer campaign + faculty submit form
-- [-] Faculty offer review → Ready for AGC
+- [x] Faculty offer register + review → Ready for AGC (committee on `/portal/incoming`)
+- [x] Faculty self-submit (`/portal/faculty`)
+- [x] Faculty campaigns (`/portal/incoming/campaigns`; faculty submit requires open published window)
 
 ### 03 Opportunities / Offer release
 - [x] Richer offers: source, mode, eligible divisions, release window
 - [x] Division-mapped offer visibility for students
-- [ ] Offer lifecycle Draft → Scheduled → Released → Closed (beyond open/close we have)
+- [x] Offer lifecycle Draft → Scheduled → Released → Closed
 
 ### 04 Selection
 - [x] **Application status pipeline** (Submitted → Under review → Shortlisted → Selected / Waitlisted / Not selected → Nominated)
@@ -29,39 +30,44 @@ Legend: `[x]` done · `[ ]` todo · `[-]` skipped for now
 - [x] Host stages after nomination (documents → submitted to host → accepted / rejected)
 
 ### 06 Travel & Visa
-- [ ] Pre-departure / travel clearance stages
-- [ ] Consular visa guidance library (per country)
+- [x] Pre-departure / travel clearance stages
+- [x] Consular visa guidance library (per country)
 
 ### 07 Outbound internships
-- [ ] Internship progress / completion tracking
+- [x] Internship progress / completion tracking
 
-### 08 Inbound
-- [-] Inbound candidate intake + academics
+### 08 Incoming (testing site: Inbound)
+- [x] Candidate register + stages (`/portal/incoming`, role `incoming`)
+- [x] Faculty-offer linkage (Ready for AGC only)
+- [x] Academics (courses / enrolment)
+- [x] Attendance sessions + marks on enrolments
 
 ### 09 Finance
-- [-] Inbound stipend engine (calendar, attendance, invoices, policy)
+- [x] Stipend invoice register (records only — no bank transfer / calendar engine) at `/portal/finance`
+- [-] Full inbound stipend engine (daily attendance → policy → auto invoices)
 
 ### 10 Media
-- [-] Media submit → verify → PR publish + showcase (heavy KV)
+- [x] Lean PR media posts + published showcase (`/portal/pr`)
+- [-] Heavy media submit → verify → KV upload factory
 
 ### 11 Administration
-- [ ] Expand roles (President, Incoming, CMA, PR, Finance, Head Exchange, ITDA, …)
-- [ ] Audit log
-- [ ] Email outbox
-- [ ] In-portal notifications + Next Steps
-- [ ] President read-only oversight dashboard
-- [ ] HR portfolio tools (beyond stub)
-- [ ] Workspace launcher / institutional dashboard tiles
+- [x] CMA + Incoming + Faculty + President + PR + Finance + HR roles
+- [x] Audit log (`/portal/admin/audit`)
+- [x] Email outbox queue (`/portal/admin/outbox`; no SMTP on free Workers)
+- [x] In-portal notifications + Next Steps
+- [x] President read-only oversight dashboard
+- [x] HR portfolio tools (directory, open drives, EoI view)
+- [x] Workspace launcher / institutional dashboard tiles
 
 ## Already shipped (before this checklist)
 - [x] Google `@karunya.edu.in` portal sign-in + `members` table
 - [x] Offers release / edit / close / reopen + PDF
 - [x] Student apply (Factsheet / PUL / marksheet checks) + applicant details
 - [x] Admin document review + Excel export + ZIP + delete offer
-- [x] Portfolio stubs: admin, outgoing, hr
+- [x] Portfolio desks: admin, outgoing, hr, cma, incoming, faculty, president, pr, finance
 
 ## Suggested next feature
-**Pre-departure / travel clearance** — after host acceptance: preparing documents → cleared (Outgoing / CMA).
+Optional polish: notify on nominate/host stage; SMTP provider for outbox; full stipend calendar engine.
 
 ## Log
 | Date | Feature | Notes |
@@ -70,3 +76,14 @@ Legend: `[x]` done · `[ ]` todo · `[-]` skipped for now
 | 2026-11-17 | Richer offers + division visibility | source/mode/divisions/release window; member.division; portal + apply filter |
 | 2026-11-17 | Selection desk | Manual rank 1–999; Nominate enforces one nominee per offer |
 | 2026-11-18 | Host coordination | Outgoing desk; stages after nominate; admin can open Outgoing |
+| 2026-11-18 | Pre-departure clearance | Outgoing desk after host accepted; travel_stage pipeline |
+| 2026-11-18 | Outbound internship | arrival_pending → completed after travel cleared |
+| 2026-11-18 | CMA visa library | cma role; /portal/cma CRUD; /portal/visa for members |
+| 2026-11-18 | Incoming candidate register | role renamed to incoming; stages; text-only desk |
+| 2026-11-18 | Faculty offers + AGC link | faculty_offers on Incoming desk; candidate FK when Ready for AGC |
+| 2026-11-18 | Incoming academics | activities + enrolments on /portal/incoming |
+| 2026-11-18 | Faculty self-submit | faculty role; /portal/faculty; locked after Ready for AGC |
+| 2026-11-18 | Attendance + marks | sessions + assessment fields on Incoming enrolments |
+| 2026-11-21 | Offer lifecycle | draft/scheduled/released/closed; is_open kept in sync |
+| 2026-11-21 | Membership drive + EoI | /portal/join; Admin review; approve → members |
+| 2026-11-21 | Ops pack | campaigns, audit, outbox, notifications, next steps, president/pr/finance/hr, workspace |

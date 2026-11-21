@@ -12,15 +12,52 @@ import {
   canAccess,
   exclusiveNominate,
   fmtTime,
+  checkAttendanceSession,
+  checkEnrolmentAssessment,
+  checkFacultyOffer,
+  checkIncomingActivity,
+  checkIncomingCandidate,
+  facultyMayEditOffer,
+  facultyOfferStatusLabel,
+  facultyOfferStatuses,
+  facultySettableStatuses,
   home,
   hostStageLabel,
   hostStages,
+  incomingActivityKindLabel,
+  incomingActivityKinds,
+  incomingStageLabel,
+  incomingStages,
   internshipModes,
+  parseFacultyOfferStatus,
+  internshipStageForTravel,
+  internshipStageLabel,
+  internshipStages,
+  normalizeCountry,
+  parseIncomingStage,
+  parseInternshipStage,
+  parseTravelStage,
+  travelStageForHost,
+  travelStageLabel,
+  travelStages,
   isReleasedNow,
   karunyaDivisions,
   modeLabel,
   offerSources,
+  eoiStatusLabel,
+  eoiStatuses,
+  isCampaignOpenNow,
+  isDriveOpenNow,
+  isOpenForLifecycle,
+  nextStepsFor,
+  offerLifecycleLabel,
+  offerLifecycles,
   offerVisibleTo,
+  parseOfferLifecycle,
+  parseMediaPlatform,
+  parseStipendStatus,
+  checkEoi,
+  workspaceTiles,
   parseApplicationStatus,
   parseDivisions,
   parseHostStage,
@@ -68,7 +105,122 @@ assert.equal(safeNext('https://evil.com'), null);
 assert.equal(safeNext('/portalx'), null);
 assert.equal(home('admin'), '/portal/admin');
 assert.equal(home('member'), '/portal');
-assert.equal(home('super'), '/portal');
+assert.equal(home('super'), '/portal/workspace');
+assert.equal(home('cma'), '/portal/cma');
+assert.equal(home('incoming'), '/portal/incoming');
+assert.equal(home('faculty'), '/portal/faculty');
+assert.equal(home('president'), '/portal/president');
+assert.equal(home('pr'), '/portal/pr');
+assert.equal(home('finance'), '/portal/finance');
+assert.equal(home('hr'), '/portal/hr');
+assert.equal(canAccess('cma', 'cma'), true);
+assert.equal(canAccess('member', 'cma'), false);
+assert.equal(canAccess('incoming', 'incoming'), true);
+assert.equal(canAccess('admin', 'incoming'), true);
+assert.equal(canAccess('member', 'incoming'), false);
+assert.equal(canAccess('faculty', 'faculty'), true);
+assert.equal(canAccess('faculty', 'incoming'), false);
+assert.equal(canAccess('admin', 'faculty'), false);
+assert.equal(canAccess('president', 'president'), true);
+assert.equal(canAccess('admin', 'president'), false);
+assert.equal(canAccess('pr', 'pr'), true);
+assert.equal(canAccess('finance', 'finance'), true);
+assert.equal(canAccess('hr', 'hr'), true);
+assert.ok(nextStepsFor('admin').some((s) => s.href.includes('/portal/admin')));
+assert.ok(nextStepsFor('president').some((s) => s.href.includes('/portal/president')));
+assert.ok(workspaceTiles.some((t) => t.href === '/portal/workspace' || t.id === 'admin'));
+assert.equal(parseMediaPlatform('youtube'), 'youtube');
+assert.equal(parseMediaPlatform('x'), null);
+assert.equal(parseStipendStatus('paid'), 'paid');
+assert.equal(
+  isCampaignOpenNow({ published: 1, opens_at: '2026-01-01T00:00', closes_at: '2026-12-31T23:59' }, Date.parse('2026-06-01T00:00:00+05:30')),
+  true,
+);
+assert.equal(
+  isCampaignOpenNow({ published: 0, opens_at: '2026-01-01T00:00', closes_at: '2026-12-31T23:59' }, Date.parse('2026-06-01T00:00:00+05:30')),
+  false,
+);
+assert.equal(facultyMayEditOffer('draft'), true);
+assert.equal(facultyMayEditOffer('revision_required'), true);
+assert.equal(facultyMayEditOffer('ready_for_agc'), false);
+assert.equal(facultySettableStatuses.length, 2);
+assert.equal(checkEnrolmentAssessment({ marks: 'A+', assessmentNote: 'Good' }).errors.length, 0);
+assert.ok(checkEnrolmentAssessment({ marks: '!!!', assessmentNote: '' }).errors.length >= 1);
+assert.equal(checkAttendanceSession({ sessionDate: '2026-06-01', present: '1', note: '' }).errors.length, 0);
+assert.ok(checkAttendanceSession({ sessionDate: 'bad', present: '0', note: '' }).errors.length >= 1);
+assert.equal(parseIncomingStage('active'), 'active');
+assert.equal(parseIncomingStage('nope'), null);
+assert.equal(incomingStageLabel('registered'), 'Registered');
+assert.equal(incomingStages.length, 8);
+assert.equal(
+  checkIncomingCandidate({
+    fullName: 'Anna Schmidt',
+    email: 'anna@example.de',
+    nationality: 'German',
+    homeUniversity: 'TU Munich',
+    discipline: 'ME',
+    internshipTitle: 'Robotics lab',
+    proposedStart: '2026-06-01',
+    proposedEnd: '2026-08-31',
+    supervisor: 'Dr Rao',
+    notes: '',
+  }).errors.length,
+  0,
+);
+assert.ok(checkIncomingCandidate({
+  fullName: 'A',
+  email: 'bad',
+  nationality: '',
+  homeUniversity: '',
+  discipline: '',
+  internshipTitle: '',
+  proposedStart: '2026-08-01',
+  proposedEnd: '2026-06-01',
+  supervisor: '',
+  notes: '',
+}).errors.length >= 3);
+assert.equal(incomingActivityKinds.length, 2);
+assert.equal(incomingActivityKindLabel('lab'), 'Laboratory course');
+assert.equal(
+  checkIncomingActivity({
+    code: 'IN-101',
+    title: 'Lab rotation',
+    kind: 'lab',
+    instructor: 'Dr Rao',
+    startDate: '2026-06-01',
+    endDate: '2026-07-01',
+    venue: 'Block A',
+    scheduleNote: '',
+  }).errors.length,
+  0,
+);
+assert.ok(checkIncomingActivity({
+  code: '',
+  title: '',
+  kind: 'nope',
+  instructor: '',
+  startDate: '2026-08-01',
+  endDate: '2026-06-01',
+  venue: '',
+  scheduleNote: '',
+}).errors.length >= 3);
+assert.equal(parseFacultyOfferStatus('ready_for_agc'), 'ready_for_agc');
+assert.equal(parseFacultyOfferStatus('nope'), null);
+assert.equal(facultyOfferStatusLabel('draft'), 'Draft');
+assert.equal(facultyOfferStatuses.length, 5);
+assert.equal(
+  checkFacultyOffer({
+    title: 'Robotics lab',
+    supervisor: 'Dr Rao',
+    division: 'Mechanical Engineering',
+    research: 'UAV control',
+    slots: '2',
+  }).errors.length,
+  0,
+);
+assert.ok(
+  checkFacultyOffer({ title: '', supervisor: '', division: 'Nope', research: '', slots: '0' }).errors.length >= 3,
+);
 
 // Application status pipeline (admin sets; students only see the label).
 assert.deepEqual(applicationStatuses, [
@@ -117,8 +269,8 @@ assert.deepEqual(
     'a',
   ),
   [
-    { id: 'a', status: 'nominated', host_stage: 'documents_pending' },
-    { id: 'b', status: 'selected', host_stage: '' },
+    { id: 'a', status: 'nominated', host_stage: 'documents_pending', travel_stage: '', internship_stage: '' },
+    { id: 'b', status: 'selected', host_stage: '', travel_stage: '', internship_stage: '' },
   ],
 );
 assert.deepEqual(exclusiveNominate([{ id: 'a', status: 'submitted' }], 'missing'), []);
@@ -126,6 +278,20 @@ assert.equal(parseHostStage('accepted_by_host'), 'accepted_by_host');
 assert.equal(parseHostStage('nope'), null);
 assert.equal(hostStageLabel('documents_pending'), 'Documents pending');
 assert.equal(hostStages.length, 6);
+assert.equal(parseTravelStage('cleared'), 'cleared');
+assert.equal(parseTravelStage('nope'), null);
+assert.equal(travelStageLabel('preparing_documents'), 'Preparing documents');
+assert.equal(travelStages.length, 4);
+assert.equal(travelStageForHost('accepted_by_host', ''), 'preparing_documents');
+assert.equal(travelStageForHost('accepted_by_host', 'evidence_reviewed'), 'evidence_reviewed');
+assert.equal(travelStageForHost('rejected_by_host', 'cleared'), '');
+assert.equal(internshipStageForTravel('cleared', ''), 'arrival_pending');
+assert.equal(internshipStageForTravel('cleared', 'in_progress'), 'in_progress');
+assert.equal(internshipStageForTravel('preparing_documents', 'completed'), '');
+assert.equal(parseInternshipStage('completed'), 'completed');
+assert.equal(internshipStageLabel('arrival_pending'), 'Arrival pending');
+assert.equal(internshipStages.length, 4);
+assert.equal(normalizeCountry('  Germany  '), 'Germany');
 assert.equal(canAccess('admin', 'outgoing'), true);
 assert.equal(canAccess('outgoing', 'outgoing'), true);
 assert.equal(canAccess('hr', 'outgoing'), false);
@@ -165,6 +331,31 @@ assert.equal(
   ),
   true,
 );
+assert.equal(parseOfferLifecycle('scheduled'), 'scheduled');
+assert.equal(offerLifecycleLabel('draft'), 'Draft');
+assert.equal(offerLifecycles.length, 4);
+assert.equal(isOpenForLifecycle('released'), 1);
+assert.equal(isOpenForLifecycle('draft'), 0);
+assert.equal(
+  offerVisibleTo(
+    { divisions: '', release_opens_at: '', release_closes_at: '', is_open: 0, lifecycle: 'draft', deadline: '2099-01-01', deadline_time: '23:59' },
+    'Agriculture',
+  ),
+  false,
+);
+assert.equal(
+  offerVisibleTo(
+    { divisions: '', release_opens_at: '2099-01-01T00:00', release_closes_at: '', is_open: 0, lifecycle: 'scheduled', deadline: '2099-12-01', deadline_time: '23:59' },
+    'Agriculture',
+  ),
+  false,
+);
+assert.equal(eoiStatuses.length, 5);
+assert.equal(eoiStatusLabel('payment_verification'), 'Payment verification');
+assert.equal(isDriveOpenNow({ published: 1, opens_at: '', closes_at: '' }), true);
+assert.equal(isDriveOpenNow({ published: 0, opens_at: '', closes_at: '' }), false);
+assert.equal(checkEoi({ name: 'Asha', registerNumber: 'urk1', division: 'Agriculture', note: '' }).errors.length, 0);
+assert.ok(checkEoi({ name: '', registerNumber: '', division: 'Nope', note: '' }).errors.length >= 2);
 assert.equal(offerSources.length, 3);
 assert.equal(internshipModes.length, 4);
 

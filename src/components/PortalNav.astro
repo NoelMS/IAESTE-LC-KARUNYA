@@ -2,12 +2,26 @@
 import { canAccess, portfolios } from '../lib/auth';
 
 const member = Astro.locals.member!;
-const titles = { admin: 'Admin', outgoing: 'Outgoing', hr: 'HR' } as const;
+const titles = {
+  admin: 'Admin',
+  outgoing: 'Outgoing',
+  hr: 'HR',
+  cma: 'CMA',
+  incoming: 'Incoming',
+  faculty: 'Faculty',
+  president: 'President',
+  pr: 'PR',
+  finance: 'Finance',
+} as const;
 const mine = portfolios.filter((p) => canAccess(member.role, p));
 ---
 
 <nav class="portal-nav" aria-label="Portal">
   <a class="link" href="/portal">Portal home</a>
+  <a class="link" href="/portal/workspace">Workspace</a>
+  <a class="link" href="/portal/next-steps">Next Steps</a>
+  <a class="link" href="/portal/notifications">Notifications</a>
+  <a class="link" href="/portal/visa">Visa guidance</a>
   {mine.map((p) => <a class="link" href={`/portal/${p}`}>{titles[p]} workspace</a>)}
   <span class="muted who">{member.name} · {member.email}</span>
   <form method="post" action="/portal/logout"><button class="link muted" type="submit">Sign out</button></form>

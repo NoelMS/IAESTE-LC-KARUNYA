@@ -1,0 +1,136 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import PortalNav from '../../components/PortalNav.astro';
+import { db, type MembershipDrive, type MembershipEoi } from '../../lib/db';
+import { eoiStatusLabel, isDriveOpenNow, parseEoiStatus, type Member } from '../../lib/members';
+
+let members: Member[] = [];
+let drives: MembershipDrive[] = [];
+let eois: (MembershipEoi & { drive_title: string })[] = [];
+let failed = false;
+try {
+  const [m, d, e] = await Promise.all([
+    db().prepare(`SELECT * FROM members ORDER BY name`).all<Member>(),
+    db().prepare(`SELECT * FROM membership_drives ORDER BY created_at DESC`).all<MembershipDrive>(),
+    db()
+      .prepare(
+        `SELECT e.*, d.title AS drive_title
+         FROM membership_eois e
+         JOIN membership_drives d ON d.id = e.drive_id
+         ORDER BY e.created_at DESC
+         LIMIT 100`,
+      )
+      .all<MembershipEoi & { drive_title: string }>(),
+  ]);
+  members = m.results;
+  drives = d.results;
+  eois = e.results;
+} catch (err) {
+  console.error(err);
+  failed = true;
+}
+
+const openDrives = drives.filter((d) => isDriveOpenNow(d));
+const byRole = members.reduce<Record<string, number>>((acc, m) => {
+  acc[m.role] = (acc[m.role] ?? 0) + 1;
+  return acc;
+}, {});
+---
+
+<Layout title="HR" footer={false}>
+  <PageIntro
+    label="Portfolio"
+    title="HR <br />directory."
+    lede="Membership roster and open drives. Approvals stay on Admin — this desk is for review and coordination."
+  >
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container section-tight stack">
+    {failed && <p class="notice notice--error" role="alert">Couldn’t load HR data. Apply migrations if needed.</p>}
+
+    <p class="label">Role counts</p>
+    <ul class="tiles">
+      {Object.entries(byRole)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([role, n]) => (
+          <li class="tile">
+            <span class="muted">{role}</span>
+            <strong>{n}</strong>
+          </li>
+        ))}
+    </ul>
+
+    <p class="label">Open membership drives ({openDrives.length})</p>
+    {openDrives.length === 0 ? (
+      <p class="notice">No published drive is open right now. Admin creates drives on the Admin workspace.</p>
+    ) : (
+      <ul class="rows list">
+        {openDrives.map((d) => (
+          <li class="row">
+            <span class="what">
+              <strong>{d.title}</strong>
+              <br />
+              <span class="muted">{d.opens_at.replace('T', ' ') || '—'} → {d.closes_at.replace('T', ' ') || '—'} · {d.fee_note || 'Fee note unset'}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    )}
+
+    <p class="label">Recent membership applications ({eois.length})</p>
+    {eois.length === 0 && !failed ? (
+      <p class="muted">No Expressions of Interest yet.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Student</th><th>Drive</th><th>Status</th><th>Submitted</th></tr></thead>
+          <tbody>
+            {eois.map((e) => (
+              <tr>
+                <td>
+                  <strong>{e.name}</strong>
+                  <br />
+                  <span class="muted">{e.email}{e.register_number ? ` · ${e.register_number}` : ''}</span>
+                </td>
+                <td>{e.drive_title}</td>
+                <td>{eoiStatusLabel(parseEoiStatus(e.status) ?? 'submitted')}</td>
+                <td class="muted">{e.created_at.slice(0, 10)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+    <p class="muted">To approve or reject EoIs, open <a class="link" href="/portal/workspace">Workspace</a> with an Admin account.</p>
+
+    <p class="label">Members ({members.length})</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Email</th><th>Register</th><th>Division</th><th>Role</th></tr></thead>
+        <tbody>
+          {members.map((m) => (
+            <tr>
+              <td>{m.name}</td>
+              <td class="muted">{m.email}</td>
+              <td>{m.register_number || '—'}</td>
+              <td>{m.division || '—'}</td>
+              <td>{m.role}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .stack { display: flex; flex-direction: column; gap: var(--s-5); }
+  .tiles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-4) var(--s-6); }
+  .tile { display: flex; flex-direction: column; gap: 0.2rem; min-width: 5rem; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
+</style>

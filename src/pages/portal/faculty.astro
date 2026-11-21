@@ -1,0 +1,270 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import PortalNav from '../../components/PortalNav.astro';
+import { db, fmtDate, type FacultyCampaign, type FacultyOffer } from '../../lib/db';
+import {
+  checkFacultyOffer,
+  facultyMayEditOffer,
+  facultyOfferStatusLabel,
+  facultySettableStatuses,
+  isCampaignOpenNow,
+  karunyaDivisions,
+  parseFacultyOfferStatus,
+  parseFacultySettableStatus,
+} from '../../lib/members';
+
+const member = Astro.locals.member!;
+const messages: Record<string, string> = {
+  saved: 'Offer saved as draft.',
+  submitted: 'Offer submitted for review.',
+};
+
+const errors: string[] = [];
+const values = {
+  title: '',
+  supervisor: member.name,
+  division: member.division || '',
+  research: '',
+  slots: '1',
+  status: 'draft',
+  campaign_id: '',
+};
+
+let campaigns: FacultyCampaign[] = [];
+let campaignsFailed = false;
+try {
+  const { results } = await db()
+    .prepare(`SELECT * FROM faculty_campaigns ORDER BY opens_at DESC`)
+    .all<FacultyCampaign>();
+  campaigns = results;
+} catch (e) {
+  console.error(e);
+  campaignsFailed = true;
+}
+const openCampaigns = campaigns.filter((c) => isCampaignOpenNow(c));
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const get = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+  const intent = String(form.get('intent') ?? '');
+  const id = get('id', 36);
+
+  if (intent === 'save') {
+    const existing = id
+      ? await db()
+          .prepare('SELECT * FROM faculty_offers WHERE id = ? AND submitted_by = ?')
+          .bind(id, member.email)
+          .first<FacultyOffer>()
+      : null;
+    if (id && !existing) {
+      errors.push('That offer is not yours, or it does not exist.');
+    } else if (existing && !facultyMayEditOffer(existing.status)) {
+      errors.push('This offer is locked for faculty edits. Contact Incoming if you need a change.');
+    } else {
+      const status = parseFacultySettableStatus(get('status', 40)) ?? 'draft';
+      const campaignId = get('campaign_id', 36) || existing?.campaign_id || '';
+      const campaign = openCampaigns.find((c) => c.id === campaignId) ?? campaigns.find((c) => c.id === campaignId);
+      const checked = checkFacultyOffer({
+        title: get('title', 160),
+        supervisor: get('supervisor', 120) || member.name,
+        division: get('division', 120),
+        research: get('research', 400),
+        slots: get('slots', 2),
+      });
+      values.title = get('title', 160);
+      values.supervisor = get('supervisor', 120) || member.name;
+      values.division = get('division', 120);
+      values.research = get('research', 400);
+      values.slots = get('slots', 2);
+      values.status = status;
+      values.campaign_id = campaignId;
+      errors.push(...checked.errors);
+      if (!campaignId || !campaign) errors.push('Choose an open faculty campaign.');
+      else if (!isCampaignOpenNow(campaign) && !existing) errors.push('That campaign is not open for new submissions.');
+      else if (!existing && openCampaigns.length === 0) errors.push('No faculty offer campaign is open right now.');
+
+      if (!errors.length && checked.value) {
+        const v = checked.value;
+        const offerId = existing?.id ?? crypto.randomUUID();
+        await db()
+          .prepare(
+            `INSERT INTO faculty_offers (id, title, supervisor, division, research, slots, status, submitted_by, campaign_id, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+             ON CONFLICT (id) DO UPDATE SET
+               title = excluded.title,
+               supervisor = excluded.supervisor,
+               division = excluded.division,
+               research = excluded.research,
+               slots = excluded.slots,
+               status = excluded.status,
+               campaign_id = COALESCE(excluded.campaign_id, faculty_offers.campaign_id),
+               updated_at = excluded.updated_at
+             WHERE faculty_offers.submitted_by = excluded.submitted_by
+               AND faculty_offers.status IN ('draft', 'revision_required')`,
+          )
+          .bind(offerId, v.title, v.supervisor, v.division, v.research, v.slots, status, member.email, campaignId || null)
+          .run();
+        return Astro.redirect(`/portal/faculty?msg=${status === 'under_review' ? 'submitted' : 'saved'}`);
+      }
+    }
+  }
+}
+
+let mine: FacultyOffer[] = [];
+let failed = false;
+try {
+  const { results } = await db()
+    .prepare(
+      `SELECT * FROM faculty_offers WHERE submitted_by = ?
+       ORDER BY CASE status
+         WHEN 'draft' THEN 0 WHEN 'revision_required' THEN 1 WHEN 'under_review' THEN 2
+         WHEN 'ready_for_agc' THEN 3 WHEN 'rejected' THEN 4 ELSE 5 END,
+         updated_at DESC`,
+    )
+    .bind(member.email)
+    .all<FacultyOffer>();
+  mine = results;
+} catch (e) {
+  console.error(e);
+  failed = true;
+}
+
+const editId = Astro.url.searchParams.get('edit') ?? '';
+const editing = mine.find((o) => o.id === editId);
+if (editing && facultyMayEditOffer(editing.status) && Astro.request.method !== 'POST') {
+  values.title = editing.title;
+  values.supervisor = editing.supervisor;
+  values.division = editing.division;
+  values.research = editing.research;
+  values.slots = String(editing.slots);
+  values.status = editing.status === 'revision_required' ? 'draft' : editing.status;
+  values.campaign_id = editing.campaign_id ?? '';
+}
+if (!values.campaign_id && openCampaigns[0]) values.campaign_id = openCampaigns[0].id;
+const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
+const canSubmitNew = openCampaigns.length > 0;
+---
+
+<Layout title="Faculty portfolio" footer={false}>
+  <PageIntro
+    label="Portfolio"
+    title="Faculty <br />workspace."
+    lede="Submit internal exchange placements while a faculty campaign is open. Ready for AGC is set by Incoming — not from this page."
+  >
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container stack section-tight">
+    {msg && <p class="notice notice--ok" role="status">{msg}</p>}
+    {failed && <p class="notice notice--error" role="alert">Couldn't load your offers. Apply migration 0017 if needed.</p>}
+    {campaignsFailed && <p class="notice notice--error" role="alert">Couldn't load campaigns. Apply migration 0019 if needed.</p>}
+    {!campaignsFailed && !canSubmitNew && (
+      <p class="notice">No active faculty offer campaign is available at present. Incoming opens campaigns from Campaign Control.</p>
+    )}
+
+    <details class="panel" open={errors.length > 0 || !!editId || mine.length === 0}>
+      <summary class="h2">{editId ? 'Edit my offer' : 'Submit an offer'}</summary>
+      <form class="form" method="post">
+        <input type="hidden" name="intent" value="save" />
+        {editId && <input type="hidden" name="id" value={editId} />}
+        {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
+        <label class="field">
+          <span>Campaign</span>
+          <select name="campaign_id" required disabled={!canSubmitNew && !editId}>
+            <option value="">—</option>
+            {(editId ? campaigns : openCampaigns).map((c) => (
+              <option value={c.id} selected={c.id === values.campaign_id}>
+                {c.title} · {c.academic_year}{isCampaignOpenNow(c) ? ' · open' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        {openCampaigns.find((c) => c.id === values.campaign_id)?.introduction && (
+          <p class="muted">{openCampaigns.find((c) => c.id === values.campaign_id)!.introduction}</p>
+        )}
+        <div class="row">
+          <label class="field"><span>Title</span><input name="title" required maxlength="160" value={values.title} disabled={!canSubmitNew && !editId} /></label>
+          <label class="field"><span>Supervisor</span><input name="supervisor" required maxlength="120" value={values.supervisor} disabled={!canSubmitNew && !editId} /></label>
+        </div>
+        <div class="row">
+          <label class="field">
+            <span>Division</span>
+            <select name="division">
+              <option value="">—</option>
+              {karunyaDivisions.map((d) => <option value={d} selected={d === values.division}>{d}</option>)}
+            </select>
+          </label>
+          <label class="field"><span>Slots (1–20)</span><input name="slots" type="number" min="1" max="20" required value={values.slots} /></label>
+        </div>
+        <label class="field"><span>Research / notes</span><textarea name="research" maxlength="400" rows="3">{values.research}</textarea></label>
+        <label class="field">
+          <span>Save as</span>
+          <select name="status">
+            {facultySettableStatuses.map((s) => (
+              <option value={s} selected={s === values.status}>{s === 'draft' ? 'Draft (keep editing)' : 'Submit for review'}</option>
+            ))}
+          </select>
+        </label>
+        <div class="send">
+          <button class="btn" type="submit" disabled={!canSubmitNew && !editId}>{editId ? 'Save changes' : 'Save offer'}</button>
+          {editId && <a class="link" href="/portal/faculty">Cancel</a>}
+        </div>
+      </form>
+    </details>
+
+    <p class="label">My offers ({mine.length})</p>
+    {mine.length === 0 && !failed ? (
+      <p class="notice">You have not submitted any faculty offers yet.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Offer</th><th>Division</th><th>Status</th><th>Updated</th><th></th></tr></thead>
+          <tbody>
+            {mine.map((o) => {
+              const status = parseFacultyOfferStatus(o.status) ?? 'draft';
+              const editable = facultyMayEditOffer(status);
+              return (
+                <tr class:list={[status === 'ready_for_agc' && 'ok', status === 'rejected' && 'bad', status === 'revision_required' && 'warn']}>
+                  <td>
+                    <strong>{o.title}</strong>
+                    <br />
+                    <span class="muted">{o.supervisor} · {o.slots} slot{o.slots === 1 ? '' : 's'}</span>
+                    {o.research && <><br /><span class="muted">{o.research}</span></>}
+                  </td>
+                  <td>{o.division || <span class="muted">—</span>}</td>
+                  <td>{facultyOfferStatusLabel(status)}</td>
+                  <td>{fmtDate(o.updated_at.slice(0, 10))}</td>
+                  <td>
+                    {editable
+                      ? <a class="link" href={`/portal/faculty?edit=${o.id}`}>Edit</a>
+                      : <span class="muted">Locked</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Layout>
+
+<style>
+  .section-tight { padding-bottom: var(--s-8); }
+  .stack { display: flex; flex-direction: column; gap: var(--s-4); }
+  .panel { border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: var(--r-md, 0.5rem); padding: var(--s-4); }
+  .form { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
+  .row { display: grid; gap: var(--s-3); }
+  @media (min-width: 40rem) { .row { grid-template-columns: 1fr 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 0.35rem; font-size: var(--fs-sm); }
+  .field input, .field textarea, .field select { font: inherit; }
+  .send { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th, td { text-align: left; padding: 0.65rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); vertical-align: top; }
+  tr.ok td { background: color-mix(in srgb, #2e7d4f 6%, transparent); }
+  tr.bad td { background: color-mix(in srgb, #9b2c2c 6%, transparent); }
+  tr.warn td { background: color-mix(in srgb, #b7791f 8%, transparent); }
+</style>

@@ -5,20 +5,27 @@ import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
 import OfferFields from '../../components/OfferFields.astro';
 import { domain, roles, type Member, type Role } from '../../lib/auth';
-import { db, files, fmtBytes, fmtDate, fmtDeadline, isAccepting, isUnique, storageCap, storageUsed, todayIST, weeks, type Application, type Offer } from '../../lib/db';
+import { db, files, fmtBytes, fmtDate, fmtDeadline, isAccepting, isUnique, storageCap, storageUsed, todayIST, weeks, writeAudit, writeNotification, type Application, type MembershipDrive, type MembershipEoi, type Offer } from '../../lib/db';
 import {
   applicationStatuses,
   closesAt,
   deadlineAt,
   encodeDivisions,
+  eoiStatusLabel,
+  eoiStatuses,
   exclusiveNominate,
   graceHours,
+  isDriveOpenNow,
+  isOpenForLifecycle,
   karunyaDivisions,
   modeLabel,
+  offerLifecycleLabel,
   parseApplicationStatus,
   parseDivisions,
+  parseEoiStatus,
   parseInternshipMode,
   parseIstLocal,
+  parseOfferLifecycle,
   parseOfferSource,
   parseRank,
   readMembers,
@@ -47,6 +54,9 @@ const messages: Record<string, string> = {
   nominated: 'Nominee confirmed. Any previous nominee on this offer was moved back to Selected.',
   deleted: 'Offer, its applications and their documents were deleted. Storage has been freed.',
   edited: 'Offer updated. The changes are live on the Offers page.',
+  'drive-saved': 'Membership drive saved.',
+  'drive-deleted': 'Membership drive deleted.',
+  'eoi-updated': 'Membership application updated.',
 };
 const errors: string[] = [];
 const editErrors: string[] = [];
@@ -83,7 +93,7 @@ if (Astro.request.method === 'POST') {
   }
 
   if (form.get('intent') === 'member-role' || form.get('intent') === 'member-remove') {
-    const email = get('email', 200).toLowerCase(), role = get('role', 10) as Role;
+    const email = get('email', 200).toLowerCase(), role = get('role', 40) as Role;
     const division = get('division', 80);
     const removing = form.get('intent') === 'member-remove';
     if (email === me.email) memberErrors.push("You can't change or remove your own account. Ask another admin.");
@@ -95,6 +105,23 @@ if (Astro.request.method === 'POST') {
         ? db().prepare('DELETE FROM members WHERE email = ?').bind(email)
         : db().prepare('UPDATE members SET role = ?, division = ? WHERE email = ?').bind(role, division, email)
       ).run();
+      const ip = Astro.request.headers.get('cf-connecting-ip') ?? '';
+      await writeAudit({
+        actorEmail: me.email,
+        actorName: me.name,
+        action: removing ? 'member_removed' : 'member_role',
+        entity: email,
+        detail: removing ? '' : role,
+        ip,
+      });
+      if (!removing) {
+        await writeNotification({
+          email,
+          title: 'Your portal role was updated',
+          body: `Your role is now “${role}”.`,
+          href: '/portal/next-steps',
+        });
+      }
       return Astro.redirect(`/portal/admin?msg=${removing ? 'member-removed' : 'member-updated'}#members`);
     }
   }
@@ -136,12 +163,15 @@ if (Astro.request.method === 'POST') {
   if (form.get('intent') === 'toggle') {
     const id = get('id', 36);
     if (form.get('open') !== '1') {
-      await db().prepare('UPDATE offers SET is_open = 0 WHERE id = ?').bind(id).run();
+      await db().prepare(`UPDATE offers SET is_open = 0, lifecycle = 'closed' WHERE id = ?`).bind(id).run();
       return Astro.redirect(`/portal/admin?msg=removed&open=${id}#offer-${id}`);
     }
     const date = get('deadline'), time = get('deadline_time');
     if (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) && deadlineAt(date, time) > Date.now()) {
-      await db().prepare('UPDATE offers SET is_open = 1, deadline = ?, deadline_time = ? WHERE id = ?').bind(date, time, id).run();
+      await db()
+        .prepare(`UPDATE offers SET is_open = 1, lifecycle = 'released', deadline = ?, deadline_time = ? WHERE id = ?`)
+        .bind(date, time, id)
+        .run();
       return Astro.redirect(`/portal/admin?msg=restored&open=${id}#offer-${id}`);
     }
     reopenId = id;
@@ -149,14 +179,16 @@ if (Astro.request.method === 'POST') {
 
   const applyNominate = async (offerId: string, nomineeId: string) => {
     const { results } = await db()
-      .prepare('SELECT id, status, host_stage FROM applications WHERE offer_id = ?')
+      .prepare('SELECT id, status, host_stage, travel_stage, internship_stage FROM applications WHERE offer_id = ?')
       .bind(offerId)
-      .all<{ id: string; status: string; host_stage: string }>();
+      .all<{ id: string; status: string; host_stage: string; travel_stage: string; internship_stage: string }>();
     const updates = exclusiveNominate(
       results.map((r) => ({
         id: r.id,
         status: (parseApplicationStatus(r.status) ?? 'submitted') as ApplicationStatus,
         host_stage: r.host_stage,
+        travel_stage: r.travel_stage,
+        internship_stage: r.internship_stage,
       })),
       nomineeId,
     );
@@ -164,8 +196,8 @@ if (Astro.request.method === 'POST') {
       await db().batch(
         updates.map((u) =>
           db()
-            .prepare('UPDATE applications SET status = ?, selected = ?, host_stage = ? WHERE id = ?')
-            .bind(u.status, statusMeansSelected(u.status) ? 1 : 0, u.host_stage, u.id),
+            .prepare('UPDATE applications SET status = ?, selected = ?, host_stage = ?, travel_stage = ?, internship_stage = ? WHERE id = ?')
+            .bind(u.status, statusMeansSelected(u.status) ? 1 : 0, u.host_stage, u.travel_stage, u.internship_stage, u.id),
         ),
       );
     }
@@ -180,10 +212,10 @@ if (Astro.request.method === 'POST') {
         await applyNominate(app.offer_id, id);
         return Astro.redirect(`/portal/admin?msg=nominated&open=${app.offer_id}#offer-${app.offer_id}`);
       }
-      // Leaving nominated clears host coordination for this applicant.
+      // Leaving nominated clears host + pre-departure + internship for this applicant.
       await db()
-        .prepare('UPDATE applications SET status = ?, selected = ?, host_stage = ? WHERE id = ?')
-        .bind(status, statusMeansSelected(status) ? 1 : 0, '', id)
+        .prepare('UPDATE applications SET status = ?, selected = ?, host_stage = ?, travel_stage = ?, internship_stage = ? WHERE id = ?')
+        .bind(status, statusMeansSelected(status) ? 1 : 0, '', '', '', id)
         .run();
     }
     return Astro.redirect(`/portal/admin?msg=selected&open=${app?.offer_id ?? ''}#offer-${app?.offer_id ?? ''}`);
@@ -224,17 +256,20 @@ if (Astro.request.method === 'POST') {
   // Shared by release and edit: reads the offer fields and optional PDF, collecting problems into `list`.
   // `freedBytes` is storage the edit will release (the PDF being replaced or removed).
   const readOffer = async (list: string[], { requireFuture, freedBytes = 0 }: { requireFuture: boolean; freedBytes?: number }) => {
-    for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline', 'deadline_time', 'source', 'mode', 'release_opens_at', 'release_closes_at'])
+    for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline', 'deadline_time', 'source', 'mode', 'lifecycle', 'release_opens_at', 'release_closes_at'])
       values[k] = get(k, k.startsWith('release_') ? 20 : 100);
     values.description = get('description', 2000);
     values.offer_number = values.offer_number.toUpperCase();
     values.divisions = encodeDivisions(form.getAll('divisions').map(String));
     const min = Number(values.min_weeks), max = Number(values.max_weeks);
+    const lifecycle = parseOfferLifecycle(values.lifecycle) ?? 'released';
+    values.lifecycle = lifecycle;
 
     for (const [k, label] of [['offer_number', 'Offer number'], ['country', 'Country'], ['field', 'Field'], ['company', 'Employer']])
       if (!values[k]) list.push(`${label} is required.`);
     if (!parseOfferSource(values.source)) list.push('Choose an offer source.');
     if (!parseInternshipMode(values.mode)) list.push('Choose an internship mode.');
+    if (!parseOfferLifecycle(values.lifecycle)) list.push('Choose a lifecycle stage.');
     if (!parseDivisions(values.divisions).length) list.push('Select at least one eligible division.');
     if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max > 104 || min > max)
       list.push('Duration must be whole weeks between 1 and 104, with the minimum not above the maximum.');
@@ -244,6 +279,7 @@ if (Astro.request.method === 'POST') {
     if (values.release_closes_at && parseIstLocal(values.release_closes_at) == null) list.push('Release closes must be a valid date and time.');
     const opens = parseIstLocal(values.release_opens_at), closes = parseIstLocal(values.release_closes_at);
     if (opens != null && closes != null && closes < opens) list.push('Release closes must be on or after release opens.');
+    if (lifecycle === 'scheduled' && !values.release_opens_at) list.push('Scheduled offers need a release opens time.');
 
     const file = form.get('pdf');
     const pdf = file instanceof File && file.size > 0 ? file : null;
@@ -254,7 +290,7 @@ if (Astro.request.method === 'POST') {
       else if (String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') list.push('The offer document must be a PDF.');
       else if ((await storageUsed()) - freedBytes + pdf.size > storageCap) list.push('File storage is full. Export and delete finished offers to free space, or keep the offer without a PDF.');
     }
-    return { min, max, pdf, bytes };
+    return { min, max, pdf, bytes, lifecycle };
   };
 
   if (form.get('intent') === 'edit') {
@@ -262,15 +298,15 @@ if (Astro.request.method === 'POST') {
     const old = await db().prepare('SELECT pdf_key, bytes FROM offers WHERE id = ?').bind(editId).first<{ pdf_key: string | null; bytes: number }>();
     if (!old) return Astro.redirect('/portal/admin');
     const removePdf = form.get('remove_pdf') === '1';
-    const { min, max, pdf, bytes } = await readOffer(editErrors, { requireFuture: false, freedBytes: old.pdf_key ? old.bytes : 0 });
+    const { min, max, pdf, bytes, lifecycle } = await readOffer(editErrors, { requireFuture: false, freedBytes: old.pdf_key ? old.bytes : 0 });
     if (!editErrors.length) {
       // New PDF overwrites the offer's file key; "remove" drops it. Upload first so the row never points at a missing file.
       const key = pdf ? `offers/${editId}.pdf` : removePdf ? null : old.pdf_key;
       if (pdf && bytes) await files().put(key!, bytes, { metadata: { type: 'application/pdf' } });
       try {
         await db().prepare(
-          'UPDATE offers SET offer_number = ?, country = ?, field = ?, company = ?, min_weeks = ?, max_weeks = ?, deadline = ?, deadline_time = ?, description = ?, pdf_key = ?, bytes = ?, source = ?, mode = ?, divisions = ?, release_opens_at = ?, release_closes_at = ? WHERE id = ?',
-        ).bind(values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf ? pdf.size : key ? old.bytes : 0, values.source, values.mode, values.divisions, values.release_opens_at, values.release_closes_at, editId).run();
+          'UPDATE offers SET offer_number = ?, country = ?, field = ?, company = ?, min_weeks = ?, max_weeks = ?, deadline = ?, deadline_time = ?, description = ?, pdf_key = ?, bytes = ?, source = ?, mode = ?, divisions = ?, release_opens_at = ?, release_closes_at = ?, lifecycle = ?, is_open = ? WHERE id = ?',
+        ).bind(values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf ? pdf.size : key ? old.bytes : 0, values.source, values.mode, values.divisions, values.release_opens_at, values.release_closes_at, lifecycle, isOpenForLifecycle(lifecycle), editId).run();
         if (old.pdf_key && !key) await files().delete(old.pdf_key);
         return Astro.redirect(`/portal/admin?msg=edited&open=${editId}#offer-${editId}`);
       } catch (e) {
@@ -285,15 +321,15 @@ if (Astro.request.method === 'POST') {
   }
 
   if (form.get('intent') === 'release') {
-    const { min, max, pdf, bytes } = await readOffer(errors, { requireFuture: true });
+    const { min, max, pdf, bytes, lifecycle } = await readOffer(errors, { requireFuture: true });
 
     if (!errors.length) {
       const id = crypto.randomUUID();
       const key = pdf ? `offers/${id}.pdf` : null;
       try {
         await db().prepare(
-          'INSERT INTO offers (id, offer_number, country, field, company, min_weeks, max_weeks, deadline, deadline_time, description, pdf_key, bytes, source, mode, divisions, release_opens_at, release_closes_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        ).bind(id, values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf?.size ?? 0, values.source, values.mode, values.divisions, values.release_opens_at, values.release_closes_at).run();
+          'INSERT INTO offers (id, offer_number, country, field, company, min_weeks, max_weeks, deadline, deadline_time, description, pdf_key, bytes, source, mode, divisions, release_opens_at, release_closes_at, lifecycle, is_open) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ).bind(id, values.offer_number, values.country, values.field, values.company, min, max, values.deadline, values.deadline_time, values.description, key, pdf?.size ?? 0, values.source, values.mode, values.divisions, values.release_opens_at, values.release_closes_at, lifecycle, isOpenForLifecycle(lifecycle)).run();
         if (key && bytes) await files().put(key, bytes, { metadata: { type: 'application/pdf' } });
         return Astro.redirect('/portal/admin?msg=released');
       } catch (e) {
@@ -305,6 +341,84 @@ if (Astro.request.method === 'POST') {
         }
       }
     }
+  }
+
+  // ---------- membership drive + EoI ----------
+  if (form.get('intent') === 'drive-save') {
+    const id = get('id', 36) || crypto.randomUUID();
+    const title = get('title', 120);
+    const fee_note = get('fee_note', 400);
+    const instructions = get('instructions', 2000);
+    const opens_at = get('opens_at', 20);
+    const closes_at = get('closes_at', 20);
+    const published = form.get('published') === '1' ? 1 : 0;
+    if (!title) memberErrors.push('Enter a drive title.');
+    if (opens_at && parseIstLocal(opens_at) == null) memberErrors.push('Drive opens must be a valid date and time.');
+    if (closes_at && parseIstLocal(closes_at) == null) memberErrors.push('Drive closes must be a valid date and time.');
+    const o = parseIstLocal(opens_at), c = parseIstLocal(closes_at);
+    if (o != null && c != null && c < o) memberErrors.push('Drive closes must be on or after opens.');
+    if (!memberErrors.length) {
+      await db()
+        .prepare(
+          `INSERT INTO membership_drives (id, title, fee_note, instructions, opens_at, closes_at, published, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+           ON CONFLICT (id) DO UPDATE SET
+             title = excluded.title, fee_note = excluded.fee_note, instructions = excluded.instructions,
+             opens_at = excluded.opens_at, closes_at = excluded.closes_at, published = excluded.published,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(id, title, fee_note, instructions, opens_at, closes_at, published)
+        .run();
+      return Astro.redirect('/portal/admin?msg=drive-saved#membership');
+    }
+  }
+
+  if (form.get('intent') === 'drive-delete') {
+    const id = get('id', 36);
+    if (id) await db().prepare('DELETE FROM membership_drives WHERE id = ?').bind(id).run();
+    return Astro.redirect('/portal/admin?msg=drive-deleted#membership');
+  }
+
+  if (form.get('intent') === 'eoi-status') {
+    const id = get('id', 36);
+    const status = parseEoiStatus(get('status', 40));
+    if (id && status) {
+      const eoi = await db().prepare('SELECT * FROM membership_eois WHERE id = ?').bind(id).first<MembershipEoi>();
+      if (eoi) {
+        await db()
+          .prepare(`UPDATE membership_eois SET status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`)
+          .bind(status, id)
+          .run();
+        if (status === 'approved') {
+          await db()
+            .prepare(
+              `INSERT INTO members (email, name, register_number, role, division)
+               VALUES (?, ?, ?, 'member', ?)
+               ON CONFLICT (email) DO UPDATE SET
+                 name = excluded.name,
+                 register_number = CASE WHEN excluded.register_number <> '' THEN excluded.register_number ELSE members.register_number END,
+                 division = CASE WHEN excluded.division <> '' THEN excluded.division ELSE members.division END`,
+            )
+            .bind(eoi.email, eoi.name, eoi.register_number, eoi.division)
+            .run();
+          await writeNotification({
+            email: eoi.email,
+            title: 'Membership approved',
+            body: 'You can now open the member portal and apply to live offers.',
+            href: '/portal',
+          });
+        }
+        await writeAudit({
+          actorEmail: me.email,
+          actorName: me.name,
+          action: 'eoi_status',
+          entity: id,
+          detail: `${eoi.email} → ${status}`,
+          ip: Astro.request.headers.get('cf-connecting-ip') ?? '',
+        });
+      }
+    }
+    return Astro.redirect('/portal/admin?msg=eoi-updated#membership');
   }
 }
 
@@ -324,14 +438,31 @@ const byOffer = Map.groupBy(apps, (a) => a.offer_id);
 
 const today = todayIST();
 const now = Date.now();
-const status = (o: Offer) =>
-  !o.is_open ? 'Closed'
-  : now > closesAt(o.deadline, o.deadline_time) ? 'Deadline passed'
-  : now > deadlineAt(o.deadline, o.deadline_time) ? `Late window (${graceHours} h)`
-  : 'Live';
+const status = (o: Offer) => {
+  const life = parseOfferLifecycle(o.lifecycle) ?? (o.is_open === 1 ? 'released' : 'closed');
+  if (life === 'draft') return 'Draft';
+  if (life === 'closed') return 'Closed';
+  if (life === 'scheduled' && !isAccepting(o)) return 'Scheduled';
+  if (now > closesAt(o.deadline, o.deadline_time)) return 'Deadline passed';
+  if (now > deadlineAt(o.deadline, o.deadline_time)) return `Late window (${graceHours} h)`;
+  return life === 'scheduled' ? 'Scheduled · live' : 'Released · live';
+};
 const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 const openId = Astro.url.searchParams.get('open');
 const applicantCount = (o: Offer) => byOffer.get(o.id)?.length ?? 0;
+
+let drives: MembershipDrive[] = [];
+let eois: MembershipEoi[] = [];
+try {
+  const [{ results: d }, { results: e }] = await Promise.all([
+    db().prepare('SELECT * FROM membership_drives ORDER BY created_at DESC').all<MembershipDrive>(),
+    db().prepare('SELECT * FROM membership_eois ORDER BY created_at DESC').all<MembershipEoi>(),
+  ]);
+  drives = d;
+  eois = e;
+} catch (e) {
+  console.error(e);
+}
 
 // What the browser needs to build an offer's ZIP: each applicant's id and which documents (with file type) exist.
 const zipJob = (o: Offer, list: Application[]) =>
@@ -356,6 +487,16 @@ const zipJob = (o: Offer, list: Application[]) =>
   <PageIntro label="Portfolio" title="Admin <br />workspace." lede="Release offers, rank applicants, nominate exactly one per offer, then download the Excel sheet and delete the offer to free space.">
     <PortalNav />
   </PageIntro>
+
+  <section class="container section-tight">
+    <p class="label">Ops desks</p>
+    <p class="muted">
+      <a class="link" href="/portal/admin/audit">Audit log</a>
+      · <a class="link" href="/portal/admin/outbox">Email outbox</a>
+      · <a class="link" href="/portal/workspace">Workspace launcher</a>
+      · <a class="link" href="/portal/next-steps">Next Steps</a>
+    </p>
+  </section>
 
   <section class="container stack section-tight">
     {msg && <p class="notice notice--ok" role="status">{msg}</p>}
@@ -392,7 +533,7 @@ const zipJob = (o: Offer, list: Application[]) =>
               </summary>
               <div class="body stack">
                 <p class="muted">{weeks(o)} · Deadline {fmtDeadline(o)} (applications accepted until {graceHours} hours after)</p>
-                <p class="muted">{sourceLabel(parseOfferSource(o.source) ?? 'global')} · {modeLabel(parseInternshipMode(o.mode) ?? 'regular')} · {parseDivisions(o.divisions).length ? parseDivisions(o.divisions).join(', ') : 'All divisions'}{(o.release_opens_at || o.release_closes_at) && ` · Release ${o.release_opens_at || '…'} → ${o.release_closes_at || '…'}`}</p>
+                <p class="muted">{offerLifecycleLabel(parseOfferLifecycle(o.lifecycle) ?? (o.is_open ? 'released' : 'closed'))} · {sourceLabel(parseOfferSource(o.source) ?? 'global')} · {modeLabel(parseInternshipMode(o.mode) ?? 'regular')} · {parseDivisions(o.divisions).length ? parseDivisions(o.divisions).join(', ') : 'All divisions'}{(o.release_opens_at || o.release_closes_at) && ` · Release ${o.release_opens_at || '…'} → ${o.release_closes_at || '…'}`}</p>
                 <details class="edit" open={editId === o.id}>
                   <summary class="link">Edit offer details</summary>
                   <form class="form" method="post" enctype="multipart/form-data">
@@ -530,9 +671,94 @@ const zipJob = (o: Offer, list: Application[]) =>
     </ul>
   </section>
 
+  <section class="container stack section-tight" id="membership" aria-labelledby="membership-title">
+    <p class="label" id="membership-title">Membership drive ({drives.length})</p>
+    <p class="muted note">Publish a join window. Non-members who sign in with Google go to <a class="link" href="/portal/join">/portal/join</a>. Approving an EoI adds them to Members.</p>
+
+    <details class="panel" open={drives.length === 0}>
+      <summary class="h2">Add / edit drive</summary>
+      <form class="form" method="post">
+        <input type="hidden" name="intent" value="drive-save" />
+        <label class="field"><span>Title</span><input name="title" required maxlength="120" placeholder="IAESTE membership 2026" /></label>
+        <div class="row">
+          <label class="field"><span>Opens (optional, India)</span><input name="opens_at" type="datetime-local" /></label>
+          <label class="field"><span>Closes (optional, India)</span><input name="closes_at" type="datetime-local" /></label>
+        </div>
+        <label class="field"><span>Fee note</span><textarea name="fee_note" maxlength="400" rows="2" placeholder="Pay ₹… to … and keep the receipt."></textarea></label>
+        <label class="field"><span>Instructions</span><textarea name="instructions" maxlength="2000" rows="3"></textarea></label>
+        <label class="check"><input type="checkbox" name="published" value="1" checked /> Published (open for EoIs when in window)</label>
+        <div class="send"><button class="btn" type="submit">Save drive</button></div>
+      </form>
+    </details>
+
+    {drives.length > 0 && (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Drive</th><th>Window</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {drives.map((d) => (
+              <tr>
+                <td>
+                  <strong>{d.title}</strong>
+                  {d.fee_note && <><br /><span class="muted">{d.fee_note}</span></>}
+                </td>
+                <td class="muted">{d.opens_at || '…'} → {d.closes_at || '…'}</td>
+                <td>{isDriveOpenNow(d) ? 'Open now' : d.published ? 'Published (outside window)' : 'Unpublished'}</td>
+                <td>
+                  <form method="post" onsubmit="return confirm('Delete this drive and its EoIs?')">
+                    <input type="hidden" name="intent" value="drive-delete" />
+                    <input type="hidden" name="id" value={d.id} />
+                    <button class="pick remove" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    <p class="label">EoIs ({eois.length})</p>
+    {eois.length === 0 ? (
+      <p class="notice">No membership applications yet.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Applicant</th><th>Drive</th><th>Status</th></tr></thead>
+          <tbody>
+            {eois.map((e) => (
+              <tr>
+                <td>
+                  <strong>{e.name}</strong>
+                  <br />
+                  <a class="link" href={`mailto:${e.email}`}>{e.email}</a>
+                  <br />
+                  <span class="muted">{e.register_number || '—'} · {e.division || 'No division'}</span>
+                  {e.note && <><br /><span class="muted">{e.note}</span></>}
+                </td>
+                <td class="muted">{drives.find((d) => d.id === e.drive_id)?.title ?? e.drive_id}</td>
+                <td>
+                  <form method="post" class="stage-form">
+                    <input type="hidden" name="intent" value="eoi-status" />
+                    <input type="hidden" name="id" value={e.id} />
+                    <select name="status" class="stage-select" onchange="this.form.submit()">
+                      {eoiStatuses.map((s) => (
+                        <option value={s} selected={s === e.status}>{eoiStatusLabel(s)}</option>
+                      ))}
+                    </select>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+
   <section class="container stack section-tight" id="members" aria-labelledby="members-title">
     <p class="label" id="members-title">Members ({members.length})</p>
-    <p class="muted note">Only people on this list can sign in to the Portal with their @{domain} Google account. Their role decides which workspace opens: <strong>member</strong> (apply for offers), <strong>admin</strong>, <strong>outgoing</strong>, <strong>hr</strong>, or <strong>super</strong> (everything).</p>
+    <p class="muted note">Only people on this list can open portal workspaces. Non-members with an open drive can still submit an EoI at /portal/join. Roles: member, admin, outgoing, hr, cma, incoming, faculty, super.</p>
     {memberNotice && <p class="notice notice--ok" role="status">{memberNotice}</p>}
     {memberErrors.length > 0 && <div class="notice notice--error" role="alert"><ul>{memberErrors.map((e) => <li>{e}</li>)}</ul></div>}
 
@@ -690,6 +916,9 @@ const zipJob = (o: Offer, list: Application[]) =>
   .rank-input { width: 3.5rem; font: inherit; font-size: var(--fs-sm); }
   .status-select { font: inherit; font-size: var(--fs-sm); max-width: 11rem; }
   .pick { font: inherit; font-size: var(--fs-sm); color: var(--accent); cursor: pointer; background: none; border: 0; padding: 0; text-decoration: underline; }
+  .stage-form { margin: 0; }
+  .stage-select { font: inherit; font-size: var(--fs-sm); max-width: 14rem; }
+  .check { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
   .member-tools { display: grid; gap: var(--s-5); }
   @media (min-width: 64rem) { .member-tools { grid-template-columns: 1fr 1fr; align-items: start; } }
   .inline { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; }

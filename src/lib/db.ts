@@ -13,13 +13,39 @@ export type Offer = {
   deadline_time: string; // HH:MM, India time
   description: string;
   pdf_key: string | null;
-  is_open: number; // SQLite boolean: 1 or 0
+  is_open: number; // SQLite boolean: 1 or 0 (kept in sync with lifecycle released)
+  lifecycle: string; // draft | scheduled | released | closed
   source: string; // exchange | global | reserved
   mode: string; // regular | fcfs | cobe | remote
   divisions: string; // newline-separated; blank = all members
   release_opens_at: string; // YYYY-MM-DDTHH:MM India local, or blank
   release_closes_at: string;
   created_at: string;
+};
+
+export type MembershipDrive = {
+  id: string;
+  title: string;
+  fee_note: string;
+  instructions: string;
+  opens_at: string;
+  closes_at: string;
+  published: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MembershipEoi = {
+  id: string;
+  drive_id: string;
+  email: string;
+  name: string;
+  register_number: string;
+  division: string;
+  note: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
 };
 
 export type Application = {
@@ -40,6 +66,154 @@ export type Application = {
   status: string; // submitted | under_review | shortlisted | selected | waitlisted | not_selected | nominated | withdrawn
   rank: number | null; // 1 = top; null = unranked
   host_stage: string; // blank until nominated; then documents_pending → … → accepted/rejected
+  travel_stage: string; // blank until host accepted; then preparing_documents → … → cleared
+  internship_stage: string; // blank until travel cleared; then arrival_pending → … → completed
+  created_at: string;
+};
+
+export type VisaGuide = {
+  id: string;
+  country: string;
+  title: string;
+  body: string;
+  pdf_key: string | null;
+  bytes: number;
+  published: number;
+  updated_at: string;
+};
+
+export type FacultyOffer = {
+  id: string;
+  title: string;
+  supervisor: string;
+  division: string;
+  research: string;
+  slots: number;
+  status: string;
+  submitted_by: string;
+  campaign_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FacultyCampaign = {
+  id: string;
+  title: string;
+  academic_year: string;
+  opens_at: string;
+  closes_at: string;
+  introduction: string;
+  published: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AuditRow = {
+  id: string;
+  at: string;
+  actor_email: string;
+  actor_name: string;
+  action: string;
+  entity: string;
+  detail: string;
+  ip: string;
+};
+
+export type NotificationRow = {
+  id: string;
+  email: string;
+  title: string;
+  body: string;
+  href: string;
+  read: number;
+  created_at: string;
+};
+
+export type EmailOutboxRow = {
+  id: string;
+  recipient: string;
+  subject: string;
+  body: string;
+  status: string;
+  attempts: number;
+  queued_at: string;
+  sent_at: string;
+  error: string;
+};
+
+export type MediaPost = {
+  id: string;
+  title: string;
+  platform: string;
+  url: string;
+  caption: string;
+  status: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type StipendRecord = {
+  id: string;
+  candidate_id: string;
+  period: string;
+  amount: number;
+  note: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type IncomingCandidate = {
+  id: string;
+  full_name: string;
+  email: string;
+  nationality: string;
+  home_university: string;
+  discipline: string;
+  internship_title: string;
+  proposed_start: string;
+  proposed_end: string;
+  supervisor: string;
+  notes: string;
+  stage: string;
+  faculty_offer_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type IncomingActivity = {
+  id: string;
+  code: string;
+  title: string;
+  kind: string;
+  instructor: string;
+  start_date: string;
+  end_date: string;
+  venue: string;
+  schedule_note: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type IncomingEnrolment = {
+  id: string;
+  activity_id: string;
+  candidate_id: string;
+  status: string;
+  marks: string;
+  assessment_note: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type IncomingAttendance = {
+  id: string;
+  enrolment_id: string;
+  session_date: string;
+  present: number;
+  note: string;
   created_at: string;
 };
 
@@ -54,7 +228,9 @@ export const dailyApplicationCap = 250;
 
 export async function storageUsed() {
   const row = await env.DB.prepare(
-    'SELECT (SELECT COALESCE(SUM(bytes), 0) FROM offers) + (SELECT COALESCE(SUM(bytes), 0) FROM applications) AS used',
+    `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM offers)
+          + (SELECT COALESCE(SUM(bytes), 0) FROM applications)
+          + (SELECT COALESCE(SUM(bytes), 0) FROM visa_guides) AS used`,
   ).first<{ used: number }>();
   return row?.used ?? 0;
 }
@@ -64,14 +240,74 @@ export async function applicationsToday() {
   return row?.n ?? 0;
 }
 
+/** Append-only audit row (best-effort; never throws to callers). */
+export async function writeAudit(input: {
+  actorEmail: string;
+  actorName: string;
+  action: string;
+  entity?: string;
+  detail?: string;
+  ip?: string;
+}) {
+  try {
+    await db()
+      .prepare(
+        `INSERT INTO audit_log (id, actor_email, actor_name, action, entity, detail, ip)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        crypto.randomUUID(),
+        input.actorEmail.slice(0, 200),
+        input.actorName.slice(0, 120),
+        input.action.slice(0, 80),
+        (input.entity ?? '').slice(0, 120),
+        (input.detail ?? '').slice(0, 500),
+        (input.ip ?? '').slice(0, 80),
+      )
+      .run();
+  } catch (e) {
+    console.error('audit write failed', e);
+  }
+}
+
+export async function writeNotification(input: { email: string; title: string; body?: string; href?: string }) {
+  try {
+    await db()
+      .prepare(`INSERT INTO notifications (id, email, title, body, href) VALUES (?, ?, ?, ?, ?)`)
+      .bind(
+        crypto.randomUUID(),
+        input.email.toLowerCase().slice(0, 200),
+        input.title.slice(0, 160),
+        (input.body ?? '').slice(0, 1000),
+        (input.href ?? '').slice(0, 200),
+      )
+      .run();
+  } catch (e) {
+    console.error('notification write failed', e);
+  }
+}
+
+/** Queue only — Workers free plan has no SMTP. */
+export async function queueEmail(input: { recipient: string; subject: string; body?: string }) {
+  const id = crypto.randomUUID();
+  await db()
+    .prepare(`INSERT INTO email_outbox (id, recipient, subject, body, status) VALUES (?, ?, ?, ?, 'queued')`)
+    .bind(id, input.recipient.toLowerCase().slice(0, 200), input.subject.slice(0, 200), (input.body ?? '').slice(0, 4000))
+    .run();
+  return id;
+}
+
 export const fmtBytes = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
 
 export const isUnique = (e: unknown) => String(e).includes('UNIQUE constraint failed');
 
 export const todayIST = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-// Open until Admin closes it, the release window ends, or the deadline plus grace passes.
-export const isAccepting = (o: Offer) =>
-  o.is_open === 1 && isReleasedNow(o) && Date.now() <= closesAt(o.deadline, o.deadline_time);
+// Accepting when lifecycle is scheduled/released, release window allows it, and deadline grace not passed.
+export const isAccepting = (o: Offer) => {
+  const life = o.lifecycle || (o.is_open === 1 ? 'released' : 'closed');
+  if (life === 'draft' || life === 'closed') return false;
+  return isReleasedNow(o) && Date.now() <= closesAt(o.deadline, o.deadline_time);
+};
 export const fmtDeadline = (o: Offer) => `${fmtDate(o.deadline)}, ${fmtTime(o.deadline_time)}`;
 export const weeks = (o: Offer) => (o.min_weeks === o.max_weeks ? `${o.min_weeks} weeks` : `${o.min_weeks}–${o.max_weeks} weeks`);
 

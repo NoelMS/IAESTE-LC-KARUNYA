@@ -11,12 +11,17 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   const member = email ? await db().prepare('SELECT * FROM members WHERE email = ?').bind(email).first<Member>() : null;
   ctx.locals.member = member;
 
-  const open = path === '/portal/login' || path === '/portal/logout' || path.startsWith('/portal/auth/');
+  const open =
+    path === '/portal/login' ||
+    path === '/portal/logout' ||
+    path === '/portal/join' ||
+    path.startsWith('/portal/auth/');
   const portfolio = path.split('/')[2] as Portfolio | undefined;
 
   let res: Response;
   if (open) res = await next();
-  else if (!member) res = ctx.redirect(`/portal/login?next=${encodeURIComponent(path + ctx.url.search)}`);
+  else if (!email) res = ctx.redirect(`/portal/login?next=${encodeURIComponent(path + ctx.url.search)}`);
+  else if (!member) res = ctx.redirect('/portal/join');
   // Wrong portfolio: plain 404, as for a page that doesn't exist, so nothing is revealed.
   else if (portfolio && portfolios.includes(portfolio) && !canAccess(member.role, portfolio)) res = new Response('Not found', { status: 404 });
   else res = await next();

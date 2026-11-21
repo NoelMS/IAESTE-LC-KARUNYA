@@ -4,9 +4,28 @@ import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
 import { db, fmtDate, type Application } from '../../lib/db';
-import { hostStageLabel, hostStages, parseHostStage, type HostStage } from '../../lib/members';
+import {
+  hostStageLabel,
+  hostStages,
+  internshipStageForTravel,
+  internshipStageLabel,
+  internshipStages,
+  parseHostStage,
+  parseInternshipStage,
+  parseTravelStage,
+  travelStageForHost,
+  travelStageLabel,
+  travelStages,
+  type HostStage,
+  type InternshipStage,
+  type TravelStage,
+} from '../../lib/members';
 
-const messages: Record<string, string> = { stage: 'Host stage updated.' };
+const messages: Record<string, string> = {
+  stage: 'Host stage updated.',
+  travel: 'Pre-departure stage updated.',
+  internship: 'Internship stage updated.',
+};
 
 type Case = Application & {
   offer_number: string;
@@ -17,93 +36,191 @@ type Case = Application & {
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
+  const id = String(form.get('id') ?? '').trim().slice(0, 36);
+
   if (form.get('intent') === 'host-stage') {
-    const id = String(form.get('id') ?? '').trim().slice(0, 36);
     const stage = parseHostStage(String(form.get('host_stage') ?? ''));
+    if (id && stage) {
+      const row = await db()
+        .prepare('SELECT travel_stage, internship_stage FROM applications WHERE id = ? AND (status = ? OR host_stage <> ?)')
+        .bind(id, 'nominated', '')
+        .first<{ travel_stage: string; internship_stage: string }>();
+      if (row) {
+        const travel = travelStageForHost(stage, row.travel_stage);
+        const internship = internshipStageForTravel(parseTravelStage(travel) ?? '', row.internship_stage);
+        await db()
+          .prepare('UPDATE applications SET host_stage = ?, travel_stage = ?, internship_stage = ? WHERE id = ?')
+          .bind(stage, travel, internship, id)
+          .run();
+      }
+    }
+    const q = new URLSearchParams({ msg: 'stage' });
+    if (stage) q.set('stage', stage);
+    return Astro.redirect(`/portal/outgoing?${q}`);
+  }
+
+  if (form.get('intent') === 'travel-stage') {
+    const stage = parseTravelStage(String(form.get('travel_stage') ?? ''));
+    if (id && stage) {
+      const row = await db()
+        .prepare(`SELECT internship_stage FROM applications WHERE id = ? AND host_stage = 'accepted_by_host'`)
+        .bind(id)
+        .first<{ internship_stage: string }>();
+      if (row) {
+        const internship = internshipStageForTravel(stage, row.internship_stage);
+        await db()
+          .prepare('UPDATE applications SET travel_stage = ?, internship_stage = ? WHERE id = ?')
+          .bind(stage, internship, id)
+          .run();
+      }
+    }
+    const q = new URLSearchParams({ msg: 'travel' });
+    if (stage) q.set('travel', stage);
+    return Astro.redirect(`/portal/outgoing?${q}#predeparture`);
+  }
+
+  if (form.get('intent') === 'internship-stage') {
+    const stage = parseInternshipStage(String(form.get('internship_stage') ?? ''));
     if (id && stage) {
       await db()
         .prepare(
-          `UPDATE applications SET host_stage = ?
-           WHERE id = ? AND (status = 'nominated' OR host_stage <> '')`,
+          `UPDATE applications SET internship_stage = ?
+           WHERE id = ? AND travel_stage = 'cleared'`,
         )
         .bind(stage, id)
         .run();
     }
-    const q = stage ? `?msg=stage&stage=${stage}` : '?msg=stage';
-    return Astro.redirect(`/portal/outgoing${q}`);
+    const q = new URLSearchParams({ msg: 'internship' });
+    if (stage) q.set('intern', stage);
+    return Astro.redirect(`/portal/outgoing?${q}#internship`);
   }
 }
 
-const filter = parseHostStage(Astro.url.searchParams.get('stage') ?? '');
-let all: Case[] = [];
+const hostFilter = parseHostStage(Astro.url.searchParams.get('stage') ?? '');
+const travelFilter = parseTravelStage(Astro.url.searchParams.get('travel') ?? '');
+const internFilter = parseInternshipStage(Astro.url.searchParams.get('intern') ?? '');
+let hostAll: Case[] = [];
+let travelAll: Case[] = [];
+let internAll: Case[] = [];
 let failed = false;
 try {
-  const { results } = await db()
-    .prepare(
-      `SELECT a.*, o.offer_number, o.country, o.company, o.field
-       FROM applications a
-       JOIN offers o ON o.id = a.offer_id
-       WHERE a.status = 'nominated' OR a.host_stage <> ''
-       ORDER BY
-         CASE a.host_stage
-           WHEN 'documents_pending' THEN 1
-           WHEN 'ready_to_submit' THEN 2
-           WHEN 'submitted_to_host' THEN 3
-           WHEN 'additional_info' THEN 4
-           WHEN 'accepted_by_host' THEN 5
-           WHEN 'rejected_by_host' THEN 6
-           ELSE 9
-         END,
-         a.created_at`,
-    )
-    .all<Case>();
-  all = results;
+  const [{ results: hostRows }, { results: travelRows }, { results: internRows }] = await Promise.all([
+    db()
+      .prepare(
+        `SELECT a.*, o.offer_number, o.country, o.company, o.field
+         FROM applications a
+         JOIN offers o ON o.id = a.offer_id
+         WHERE a.status = 'nominated' OR a.host_stage <> ''
+         ORDER BY
+           CASE a.host_stage
+             WHEN 'documents_pending' THEN 1
+             WHEN 'ready_to_submit' THEN 2
+             WHEN 'submitted_to_host' THEN 3
+             WHEN 'additional_info' THEN 4
+             WHEN 'accepted_by_host' THEN 5
+             WHEN 'rejected_by_host' THEN 6
+             ELSE 9
+           END,
+           a.created_at`,
+      )
+      .all<Case>(),
+    db()
+      .prepare(
+        `SELECT a.*, o.offer_number, o.country, o.company, o.field
+         FROM applications a
+         JOIN offers o ON o.id = a.offer_id
+         WHERE a.host_stage = 'accepted_by_host' AND a.travel_stage <> ''
+         ORDER BY
+           CASE a.travel_stage
+             WHEN 'preparing_documents' THEN 1
+             WHEN 'evidence_reviewed' THEN 2
+             WHEN 'resubmission_requested' THEN 3
+             WHEN 'cleared' THEN 4
+             ELSE 9
+           END,
+           a.created_at`,
+      )
+      .all<Case>(),
+    db()
+      .prepare(
+        `SELECT a.*, o.offer_number, o.country, o.company, o.field
+         FROM applications a
+         JOIN offers o ON o.id = a.offer_id
+         WHERE a.travel_stage = 'cleared' AND a.internship_stage <> ''
+         ORDER BY
+           CASE a.internship_stage
+             WHEN 'arrival_pending' THEN 1
+             WHEN 'in_progress' THEN 2
+             WHEN 'under_review' THEN 3
+             WHEN 'completed' THEN 4
+             ELSE 9
+           END,
+           a.created_at`,
+      )
+      .all<Case>(),
+  ]);
+  hostAll = hostRows;
+  travelAll = travelRows;
+  internAll = internRows;
 } catch (e) {
   console.error(e);
   failed = true;
 }
 
-const counts = Object.fromEntries(hostStages.map((s) => [s, 0])) as Record<HostStage, number>;
-for (const c of all) {
+const hostCounts = Object.fromEntries(hostStages.map((s) => [s, 0])) as Record<HostStage, number>;
+for (const c of hostAll) {
   const s = parseHostStage(c.host_stage);
-  if (s) counts[s]++;
+  if (s) hostCounts[s]++;
 }
-const cases = filter ? all.filter((c) => c.host_stage === filter) : all;
-const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
-const total = all.length;
+const travelCounts = Object.fromEntries(travelStages.map((s) => [s, 0])) as Record<TravelStage, number>;
+for (const c of travelAll) {
+  const s = parseTravelStage(c.travel_stage);
+  if (s) travelCounts[s]++;
+}
+const internCounts = Object.fromEntries(internshipStages.map((s) => [s, 0])) as Record<InternshipStage, number>;
+for (const c of internAll) {
+  const s = parseInternshipStage(c.internship_stage);
+  if (s) internCounts[s]++;
+}
+
+const hostCases = hostFilter ? hostAll.filter((c) => c.host_stage === hostFilter) : hostAll;
+const travelCases = travelFilter ? travelAll.filter((c) => c.travel_stage === travelFilter) : travelAll;
+const internCases = internFilter ? internAll.filter((c) => c.internship_stage === internFilter) : internAll;
+const msgKey = Astro.url.searchParams.get('msg') ?? '';
+const msg = messages[msgKey];
 ---
 
 <Layout title="Outgoing portfolio" footer={false}>
   <PageIntro
     label="Portfolio"
     title="Outgoing <br />workspace."
-    lede="Host coordination after nomination. Record document readiness, submission to the host, and the host’s decision. This page records stages — it does not send documents to the host."
+    lede="Host coordination, pre-departure clearance, then internship progress through completion. Stages are recorded here — documents are not sent and visas are not applied for by this portal."
   >
     <PortalNav />
   </PageIntro>
 
   <section class="container stack section-tight">
     {msg && <p class="notice notice--ok" role="status">{msg}</p>}
-    {failed && <p class="notice notice--error" role="alert">Couldn't load host cases. Please try again shortly.</p>}
+    {failed && <p class="notice notice--error" role="alert">Couldn't load cases. Please try again shortly.</p>}
 
-    <p class="label">Host cases ({total})</p>
+    <p class="label">Host cases ({hostAll.length})</p>
     <ul class="tiles" aria-label="Host stage counts">
       {hostStages.map((s) => (
         <li>
-          <a class:list={['tile', filter === s && 'tile--on']} href={filter === s ? '/portal/outgoing' : `/portal/outgoing?stage=${s}`}>
-            <span class="tile-n">{counts[s]}</span>
+          <a class:list={['tile', hostFilter === s && 'tile--on']} href={hostFilter === s ? '/portal/outgoing' : `/portal/outgoing?stage=${s}`}>
+            <span class="tile-n">{hostCounts[s]}</span>
             <span class="tile-l">{hostStageLabel(s)}</span>
           </a>
         </li>
       ))}
     </ul>
-    {filter && (
+    {hostFilter && (
       <p class="muted note">
-        Showing <strong>{hostStageLabel(filter)}</strong>. <a class="link" href="/portal/outgoing">Show all</a>
+        Showing host: <strong>{hostStageLabel(hostFilter)}</strong>. <a class="link" href="/portal/outgoing">Show all host</a>
       </p>
     )}
 
-    {cases.length === 0 && !failed ? (
+    {hostCases.length === 0 && !failed ? (
       <p class="notice">No host cases yet. When Admin nominates a student, they appear here at Documents pending.</p>
     ) : (
       <div class="table-wrap">
@@ -117,7 +234,7 @@ const total = all.length;
             </tr>
           </thead>
           <tbody>
-            {cases.map((c) => {
+            {hostCases.map((c) => {
               const stage = parseHostStage(c.host_stage) ?? 'documents_pending';
               return (
                 <tr class:list={[stage === 'accepted_by_host' && 'ok', stage === 'rejected_by_host' && 'bad']}>
@@ -155,8 +272,162 @@ const total = all.length;
       </div>
     )}
     <p class="muted note">
-      “Submitted to host” means the team recorded that nomination documents were sent outside this portal. Host acceptance is also recorded here — not received automatically.
+      Setting <strong>Accepted by host</strong> opens pre-departure below at Preparing documents. Leaving accepted clears pre-departure.
     </p>
+  </section>
+
+  <section class="container stack section-tight" id="predeparture" aria-labelledby="travel-title">
+    <p class="label" id="travel-title">Pre-departure ({travelAll.length})</p>
+    <ul class="tiles" aria-label="Pre-departure stage counts">
+      {travelStages.map((s) => (
+        <li>
+          <a
+            class:list={['tile', travelFilter === s && 'tile--on']}
+            href={travelFilter === s ? '/portal/outgoing#predeparture' : `/portal/outgoing?travel=${s}#predeparture`}
+          >
+            <span class="tile-n">{travelCounts[s]}</span>
+            <span class="tile-l">{travelStageLabel(s)}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    {travelFilter && (
+      <p class="muted note">
+        Showing pre-departure: <strong>{travelStageLabel(travelFilter)}</strong>.
+        <a class="link" href="/portal/outgoing#predeparture">Show all pre-departure</a>
+      </p>
+    )}
+
+    {travelCases.length === 0 && !failed ? (
+      <p class="notice">No pre-departure cases yet. They appear when a host case is set to Accepted by host.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Student</th>
+              <th>Offer</th>
+              <th>Applied</th>
+              <th>Pre-departure</th>
+            </tr>
+          </thead>
+          <tbody>
+            {travelCases.map((c) => {
+              const stage = parseTravelStage(c.travel_stage) ?? 'preparing_documents';
+              return (
+                <tr class:list={[stage === 'cleared' && 'ok', stage === 'resubmission_requested' && 'bad']}>
+                  <td>
+                    <strong>{c.name}</strong>
+                    <br />
+                    <span class="muted">{c.register_number || '—'}</span>
+                    <br />
+                    <a class="link" href={`mailto:${c.email}`}>{c.email}</a>
+                  </td>
+                  <td>
+                    <span class="index">{c.offer_number}</span>
+                    <br />
+                    <strong>{c.country}</strong>
+                    <span class="muted"> · {c.company} · {c.field}</span>
+                  </td>
+                  <td>{fmtDate(c.created_at.slice(0, 10))}</td>
+                  <td>
+                    <form method="post" class="stage-form">
+                      <input type="hidden" name="intent" value="travel-stage" />
+                      <input type="hidden" name="id" value={c.id} />
+                      <label class="sr-only" for={`travel-${c.id}`}>Pre-departure stage for {c.name}</label>
+                      <select id={`travel-${c.id}`} name="travel_stage" class="stage-select" onchange="this.form.submit()">
+                        {travelStages.map((s) => (
+                          <option value={s} selected={s === stage}>{travelStageLabel(s)}</option>
+                        ))}
+                      </select>
+                    </form>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+    <p class="muted note">
+      Pre-departure clearance is a record only. Visa filing, insurance purchase and ticket booking stay outside this portal. Setting <strong>Cleared for pre-departure</strong> opens Internship below.
+    </p>
+  </section>
+
+  <section class="container stack section-tight" id="internship" aria-labelledby="intern-title">
+    <p class="label" id="intern-title">Internship ({internAll.length})</p>
+    <ul class="tiles" aria-label="Internship stage counts">
+      {internshipStages.map((s) => (
+        <li>
+          <a
+            class:list={['tile', internFilter === s && 'tile--on']}
+            href={internFilter === s ? '/portal/outgoing#internship' : `/portal/outgoing?intern=${s}#internship`}
+          >
+            <span class="tile-n">{internCounts[s]}</span>
+            <span class="tile-l">{internshipStageLabel(s)}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+    {internFilter && (
+      <p class="muted note">
+        Showing internship: <strong>{internshipStageLabel(internFilter)}</strong>.
+        <a class="link" href="/portal/outgoing#internship">Show all internship</a>
+      </p>
+    )}
+
+    {internCases.length === 0 && !failed ? (
+      <p class="notice">No internship cases yet. They appear when pre-departure is Cleared for pre-departure.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Student</th>
+              <th>Offer</th>
+              <th>Applied</th>
+              <th>Internship</th>
+            </tr>
+          </thead>
+          <tbody>
+            {internCases.map((c) => {
+              const stage = parseInternshipStage(c.internship_stage) ?? 'arrival_pending';
+              return (
+                <tr class:list={[stage === 'completed' && 'ok']}>
+                  <td>
+                    <strong>{c.name}</strong>
+                    <br />
+                    <span class="muted">{c.register_number || '—'}</span>
+                    <br />
+                    <a class="link" href={`mailto:${c.email}`}>{c.email}</a>
+                  </td>
+                  <td>
+                    <span class="index">{c.offer_number}</span>
+                    <br />
+                    <strong>{c.country}</strong>
+                    <span class="muted"> · {c.company} · {c.field}</span>
+                  </td>
+                  <td>{fmtDate(c.created_at.slice(0, 10))}</td>
+                  <td>
+                    <form method="post" class="stage-form">
+                      <input type="hidden" name="intent" value="internship-stage" />
+                      <input type="hidden" name="id" value={c.id} />
+                      <label class="sr-only" for={`intern-${c.id}`}>Internship stage for {c.name}</label>
+                      <select id={`intern-${c.id}`} name="internship_stage" class="stage-select" onchange="this.form.submit()">
+                        {internshipStages.map((s) => (
+                          <option value={s} selected={s === stage}>{internshipStageLabel(s)}</option>
+                        ))}
+                      </select>
+                    </form>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+    <p class="muted note">Internship progress is a record only. Host reports and certificates stay outside this portal.</p>
   </section>
 </Layout>
 

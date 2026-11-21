@@ -5,6 +5,8 @@ import {
   internshipModes,
   karunyaDivisions,
   modeLabel,
+  offerLifecycleLabel,
+  offerLifecycles,
   offerSources,
   parseDivisions,
   sourceLabel,
@@ -41,6 +43,17 @@ const selectedDivisions = new Set(parseDivisions(val('divisions')));
     </select>
   </label>
 </div>
+<div class="row">
+  <label class="field">
+    <span>Lifecycle</span>
+    <select name="lifecycle" required>
+      {offerLifecycles.map((l) => (
+        <option value={l} selected={val('lifecycle') === l || (!val('lifecycle') && l === 'released')}>{offerLifecycleLabel(l)}</option>
+      ))}
+    </select>
+  </label>
+</div>
+<p class="muted note">Draft = hidden. Scheduled = shows only inside the release window. Released = live (window still applies if set). Closed = not accepting.</p>
 <div class="row">
   <label class="field"><span>Min duration (weeks)</span><input name="min_weeks" type="number" min="1" max="104" required value={val('min_weeks')} /></label>
   <label class="field"><span>Max duration (weeks)</span><input name="max_weeks" type="number" min="1" max="104" required value={val('max_weeks')} /></label>

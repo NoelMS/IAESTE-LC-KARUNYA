@@ -1,0 +1,161 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import { emailFromSession, sessionCookie } from '../../lib/auth';
+import { db, type MembershipDrive, type MembershipEoi } from '../../lib/db';
+import {
+  checkEoi,
+  eoiStatusLabel,
+  isDriveOpenNow,
+  karunyaDivisions,
+  parseEoiStatus,
+} from '../../lib/members';
+
+const email = emailFromSession(Astro.cookies.get(sessionCookie)?.value);
+if (!email) return Astro.redirect('/portal/login?next=/portal/join');
+
+// Already a member → portal home.
+if (Astro.locals.member) return Astro.redirect('/portal');
+
+const errors: string[] = [];
+const values = { name: '', register_number: '', division: '', note: '', drive_id: '' };
+
+let drives: MembershipDrive[] = [];
+let mine: MembershipEoi[] = [];
+let failed = false;
+try {
+  const [{ results: d }, { results: e }] = await Promise.all([
+    db().prepare('SELECT * FROM membership_drives WHERE published = 1 ORDER BY created_at DESC').all<MembershipDrive>(),
+    db().prepare('SELECT * FROM membership_eois WHERE email = ? ORDER BY created_at DESC').bind(email).all<MembershipEoi>(),
+  ]);
+  drives = d.filter((x) => isDriveOpenNow(x));
+  mine = e;
+} catch (e) {
+  console.error(e);
+  failed = true;
+}
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const get = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+  const driveId = get('drive_id', 36);
+  const drive = drives.find((d) => d.id === driveId);
+  values.drive_id = driveId;
+  values.name = get('name', 100);
+  values.register_number = get('register_number', 15);
+  values.division = get('division', 120);
+  values.note = get('note', 1000);
+  if (!drive) errors.push('That membership drive is not open.');
+  const checked = checkEoi({
+    name: values.name,
+    registerNumber: values.register_number,
+    division: values.division,
+    note: values.note,
+  });
+  errors.push(...checked.errors);
+  if (!errors.length && drive && checked.value) {
+    const v = checked.value;
+    try {
+      await db()
+        .prepare(
+          `INSERT INTO membership_eois (id, drive_id, email, name, register_number, division, note, status, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'submitted', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+           ON CONFLICT (drive_id, email) DO UPDATE SET
+             name = excluded.name,
+             register_number = excluded.register_number,
+             division = excluded.division,
+             note = excluded.note,
+             status = CASE WHEN membership_eois.status IN ('approved', 'rejected') THEN membership_eois.status ELSE 'submitted' END,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(crypto.randomUUID(), drive.id, email, v.name, v.registerNumber, v.division, v.note)
+        .run();
+      return Astro.redirect('/portal/join?msg=saved');
+    } catch (e) {
+      console.error(e);
+      errors.push('Could not save your application. Please try again.');
+    }
+  }
+}
+
+const msg = Astro.url.searchParams.get('msg') === 'saved' ? 'Application saved. Admin will review it.' : '';
+---
+
+<Layout title="Join IAESTE" footer={false}>
+  <PageIntro
+    label="Membership"
+    title="Join <br />IAESTE LC Karunya."
+    lede={`Signed in as ${email}. Submit an expression of interest while a drive is open. After Admin approves you, the full portal opens.`}
+  >
+    <form method="post" action="/portal/logout"><button class="link muted" type="submit">Sign out</button></form>
+  </PageIntro>
+
+  <section class="container stack section-tight">
+    {msg && <p class="notice notice--ok" role="status">{msg}</p>}
+    {failed && <p class="notice notice--error" role="alert">Couldn't load membership drives. Apply migration 0018 if needed.</p>}
+
+    {mine.length > 0 && (
+      <>
+        <p class="label">Your applications</p>
+        <ul class="list">
+          {mine.map((e) => (
+            <li>
+              <strong>{parseEoiStatus(e.status) ? eoiStatusLabel(parseEoiStatus(e.status)!) : e.status}</strong>
+              <span class="muted"> · {e.name} · {e.register_number || '—'}</span>
+            </li>
+          ))}
+        </ul>
+      </>
+    )}
+
+    {drives.length === 0 ? (
+      <p class="notice">No membership drive is open right now. Ask Admin to publish one, or ask them to add your email to Members.</p>
+    ) : (
+      <details class="panel" open={errors.length > 0 || mine.length === 0}>
+        <summary class="h2">Submit expression of interest</summary>
+        <form class="form" method="post">
+          {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
+          <label class="field">
+            <span>Drive</span>
+            <select name="drive_id" required>
+              {drives.map((d) => (
+                <option value={d.id} selected={d.id === values.drive_id}>{d.title}</option>
+              ))}
+            </select>
+          </label>
+          {drives[0] && (
+            <p class="muted note">
+              {drives.find((d) => d.id === (values.drive_id || drives[0].id))?.fee_note}
+              {' '}
+              {drives.find((d) => d.id === (values.drive_id || drives[0].id))?.instructions}
+            </p>
+          )}
+          <label class="field"><span>Full name</span><input name="name" required maxlength="100" value={values.name} /></label>
+          <label class="field"><span>Register number</span><input name="register_number" required maxlength="15" value={values.register_number} /></label>
+          <label class="field">
+            <span>Division</span>
+            <select name="division">
+              <option value="">—</option>
+              {karunyaDivisions.map((d) => <option value={d} selected={d === values.division}>{d}</option>)}
+            </select>
+          </label>
+          <label class="field"><span>Note (payment / questions)</span><textarea name="note" maxlength="1000" rows="3">{values.note}</textarea></label>
+          <div class="send"><button class="btn" type="submit">Submit EoI</button></div>
+        </form>
+      </details>
+    )}
+  </section>
+</Layout>
+
+<style>
+  .section-tight { padding-bottom: var(--s-8); }
+  .stack { display: flex; flex-direction: column; gap: var(--s-4); }
+  .panel { border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); border-radius: var(--r-md, 0.5rem); padding: var(--s-4); }
+  .form { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
+  .field { display: flex; flex-direction: column; gap: 0.35rem; font-size: var(--fs-sm); }
+  .field input, .field textarea, .field select { font: inherit; }
+  .send { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+</style>

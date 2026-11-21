@@ -4,14 +4,24 @@ import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
 import { db, fmtDate, fmtDeadline, weeks, type Offer } from '../../lib/db';
-import { hostStageLabel, offerVisibleTo, parseApplicationStatus, parseHostStage, statusLabel } from '../../lib/members';
+import {
+  hostStageLabel,
+  internshipStageLabel,
+  offerVisibleTo,
+  parseApplicationStatus,
+  parseHostStage,
+  parseInternshipStage,
+  parseTravelStage,
+  statusLabel,
+  travelStageLabel,
+} from '../../lib/members';
 
 const member = Astro.locals.member!;
 const [{ results: all }, { results: mine }] = await Promise.all([
-  db().prepare('SELECT * FROM offers WHERE is_open = 1 ORDER BY deadline, deadline_time').all<Offer>(),
+  db().prepare(`SELECT * FROM offers WHERE COALESCE(lifecycle, CASE WHEN is_open = 1 THEN 'released' ELSE 'closed' END) IN ('released', 'scheduled') ORDER BY deadline, deadline_time`).all<Offer>(),
   db().prepare(
-    'SELECT a.created_at, a.status, a.rank, a.host_stage, o.id, o.offer_number, o.country, o.company FROM applications a JOIN offers o ON o.id = a.offer_id WHERE a.email = ? ORDER BY a.created_at DESC',
-  ).bind(member.email).all<{ created_at: string; status: string; rank: number | null; host_stage: string; id: string; offer_number: string; country: string; company: string }>(),
+    'SELECT a.created_at, a.status, a.rank, a.host_stage, a.travel_stage, a.internship_stage, o.id, o.offer_number, o.country, o.company FROM applications a JOIN offers o ON o.id = a.offer_id WHERE a.email = ? ORDER BY a.created_at DESC',
+  ).bind(member.email).all<{ created_at: string; status: string; rank: number | null; host_stage: string; travel_stage: string; internship_stage: string; id: string; offer_number: string; country: string; company: string }>(),
 ]);
 const offers = all.filter((o) => offerVisibleTo(o, member.division || ''));
 const applied = new Set(mine.map((a) => a.id));
@@ -57,6 +67,8 @@ const first = member.name.split(' ')[0];
               Applied {fmtDate(a.created_at.slice(0, 10))}
               {a.rank != null ? ` · Rank #${a.rank}` : ''}
               {parseHostStage(a.host_stage) ? ` · ${hostStageLabel(parseHostStage(a.host_stage)!)}` : ''}
+              {parseTravelStage(a.travel_stage) ? ` · ${travelStageLabel(parseTravelStage(a.travel_stage)!)}` : ''}
+              {parseInternshipStage(a.internship_stage) ? ` · ${internshipStageLabel(parseInternshipStage(a.internship_stage)!)}` : ''}
             </span>
             <span class="tag">{statusLabel(parseApplicationStatus(a.status) ?? 'submitted')}</span>
           </li>

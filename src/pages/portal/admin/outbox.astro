@@ -1,0 +1,160 @@
+---
+export const prerender = false;
+import Layout from '../../../layouts/Layout.astro';
+import PageIntro from '../../../components/PageIntro.astro';
+import PortalNav from '../../../components/PortalNav.astro';
+import { db, queueEmail, writeAudit, type EmailOutboxRow } from '../../../lib/db';
+import { parseOutboxStatus } from '../../../lib/members';
+
+const me = Astro.locals.member!;
+const messages: Record<string, string> = {
+  queued: 'Message queued (not sent — no SMTP on free Workers).',
+  marked: 'Status updated.',
+};
+const errors: string[] = [];
+const values = { recipient: '', subject: '', body: '' };
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const get = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+  const intent = String(form.get('intent') ?? '');
+
+  if (intent === 'queue') {
+    values.recipient = get('recipient', 200).toLowerCase();
+    values.subject = get('subject', 200);
+    values.body = get('body', 4000);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.recipient)) errors.push('Enter a valid recipient email.');
+    if (!values.subject) errors.push('Enter a subject.');
+    if (!errors.length) {
+      await queueEmail({ recipient: values.recipient, subject: values.subject, body: values.body });
+      await writeAudit({
+        actorEmail: me.email,
+        actorName: me.name,
+        action: 'email_queued',
+        entity: 'email_outbox',
+        detail: values.recipient,
+        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+      });
+      return Astro.redirect('/portal/admin/outbox?msg=queued');
+    }
+  }
+
+  if (intent === 'status') {
+    const id = get('id', 36);
+    const status = parseOutboxStatus(get('status', 20));
+    if (id && status) {
+      await db()
+        .prepare(
+          `UPDATE email_outbox SET status = ?, attempts = attempts + 1,
+             sent_at = CASE WHEN ? = 'sent' THEN strftime('%Y-%m-%dT%H:%M:%SZ', 'now') ELSE sent_at END,
+             error = CASE WHEN ? = 'failed' THEN 'Marked failed manually' ELSE '' END
+           WHERE id = ?`,
+        )
+        .bind(status, status, status, id)
+        .run();
+      await writeAudit({
+        actorEmail: me.email,
+        actorName: me.name,
+        action: 'email_status',
+        entity: id,
+        detail: status,
+        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+      });
+      return Astro.redirect('/portal/admin/outbox?msg=marked');
+    }
+  }
+}
+
+let rows: EmailOutboxRow[] = [];
+let failed = false;
+try {
+  const { results } = await db()
+    .prepare(`SELECT * FROM email_outbox ORDER BY queued_at DESC LIMIT 100`)
+    .all<EmailOutboxRow>();
+  rows = results;
+} catch (e) {
+  console.error(e);
+  failed = true;
+}
+const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
+---
+
+<Layout title="Email outbox" footer={false}>
+  <PageIntro
+    label="Admin"
+    title="Email <br />outbox."
+    lede="Queue outbound messages for later delivery. Free Workers has no SMTP — mark Sent/Failed manually after an external send, or wire a provider later."
+  >
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container section-tight stack">
+    <p class="label"><a class="link" href="/portal/admin">← Admin</a></p>
+    {msg && <p class="notice notice--ok" role="status">{msg}</p>}
+    {failed && <p class="notice notice--error" role="alert">Couldn’t load outbox. Apply migration 0019 if needed.</p>}
+
+    <details class="panel" open={errors.length > 0}>
+      <summary class="h2">Queue a message</summary>
+      <form class="form" method="post">
+        <input type="hidden" name="intent" value="queue" />
+        {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
+        <div class="row">
+          <label class="field"><span>Recipient</span><input name="recipient" type="email" required maxlength="200" value={values.recipient} /></label>
+          <label class="field"><span>Subject</span><input name="subject" required maxlength="200" value={values.subject} /></label>
+        </div>
+        <label class="field"><span>Body</span><textarea name="body" rows="4" maxlength="4000">{values.body}</textarea></label>
+        <button class="btn" type="submit">Queue</button>
+      </form>
+    </details>
+
+    <p class="label">Outbox ({rows.length})</p>
+    {rows.length === 0 && !failed ? (
+      <p class="notice">No email notifications yet.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Recipient</th><th>Subject</th><th>Status</th><th>Attempts</th><th>Queued</th><th>Sent</th><th></th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td>{r.recipient}</td>
+                <td>
+                  <strong>{r.subject}</strong>
+                  {r.body && <><br /><span class="muted">{r.body.slice(0, 120)}{r.body.length > 120 ? '…' : ''}</span></>}
+                  {r.error && <><br /><span class="muted">{r.error}</span></>}
+                </td>
+                <td>{r.status}</td>
+                <td>{r.attempts}</td>
+                <td class="muted">{r.queued_at.replace('T', ' ').replace('Z', '')}</td>
+                <td class="muted">{r.sent_at ? r.sent_at.replace('T', ' ').replace('Z', '') : '—'}</td>
+                <td>
+                  {r.status === 'queued' && (
+                    <form method="post" class="inline">
+                      <input type="hidden" name="intent" value="status" />
+                      <input type="hidden" name="id" value={r.id} />
+                      <button class="link" name="status" value="sent" type="submit">Mark sent</button>
+                      <button class="link muted" name="status" value="failed" type="submit">Mark failed</button>
+                    </form>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Layout>
+
+<style>
+  .stack { display: flex; flex-direction: column; gap: var(--s-5); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
+  .inline { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+  button.link { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-decoration: underline; }
+  .form .row { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+  .field { display: flex; flex-direction: column; gap: 0.35rem; }
+</style>

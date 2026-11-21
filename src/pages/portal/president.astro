@@ -1,0 +1,116 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import PortalNav from '../../components/PortalNav.astro';
+import { db } from '../../lib/db';
+
+type Counts = {
+  members: number;
+  offers_open: number;
+  applications: number;
+  nominated: number;
+  host_accepted: number;
+  travel_cleared: number;
+  incoming: number;
+  faculty_ready: number;
+  eoi_pending: number;
+  campaigns_open: number;
+};
+
+let counts: Counts = {
+  members: 0,
+  offers_open: 0,
+  applications: 0,
+  nominated: 0,
+  host_accepted: 0,
+  travel_cleared: 0,
+  incoming: 0,
+  faculty_ready: 0,
+  eoi_pending: 0,
+  campaigns_open: 0,
+};
+let failed = false;
+try {
+  const row = await db()
+    .prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM members) AS members,
+         (SELECT COUNT(*) FROM offers WHERE COALESCE(lifecycle, CASE WHEN is_open = 1 THEN 'released' ELSE 'closed' END) = 'released') AS offers_open,
+         (SELECT COUNT(*) FROM applications) AS applications,
+         (SELECT COUNT(*) FROM applications WHERE status = 'nominated') AS nominated,
+         (SELECT COUNT(*) FROM applications WHERE host_stage = 'accepted') AS host_accepted,
+         (SELECT COUNT(*) FROM applications WHERE travel_stage = 'cleared') AS travel_cleared,
+         (SELECT COUNT(*) FROM inbound_candidates) AS incoming,
+         (SELECT COUNT(*) FROM faculty_offers WHERE status = 'ready_for_agc') AS faculty_ready,
+         (SELECT COUNT(*) FROM membership_eois WHERE status IN ('submitted', 'payment_verification', 'clarification')) AS eoi_pending,
+         (SELECT COUNT(*) FROM faculty_campaigns WHERE published = 1) AS campaigns_open`,
+    )
+    .first<Counts>();
+  if (row) counts = row;
+} catch (e) {
+  console.error(e);
+  failed = true;
+}
+
+const tiles = [
+  { label: 'Members', value: counts.members, href: '/portal/workspace' },
+  { label: 'Released offers', value: counts.offers_open, href: '/portal' },
+  { label: 'Applications', value: counts.applications, href: '/portal/workspace' },
+  { label: 'Nominated', value: counts.nominated, href: '/portal/workspace' },
+  { label: 'Host accepted', value: counts.host_accepted, href: '/portal/workspace' },
+  { label: 'Travel cleared', value: counts.travel_cleared, href: '/portal/workspace' },
+  { label: 'Incoming candidates', value: counts.incoming, href: '/portal/workspace' },
+  { label: 'Faculty Ready for AGC', value: counts.faculty_ready, href: '/portal/workspace' },
+  { label: 'Membership EoIs pending', value: counts.eoi_pending, href: '/portal/workspace' },
+  { label: 'Published faculty campaigns', value: counts.campaigns_open, href: '/portal/workspace' },
+];
+---
+
+<Layout title="President" footer={false}>
+  <PageIntro
+    label="Portfolio"
+    title="President <br />overview."
+    lede="Read-only institutional counts. Inspect performance without changing decisions — use Admin / Incoming desks for actions."
+  >
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container section-tight stack">
+    {failed && <p class="notice notice--error" role="alert">Couldn’t load overview counts. Apply migrations through 0019 if needed.</p>}
+    <p class="notice">
+      President oversight view. You can monitor totals here; membership approvals, offer edits and stage changes stay with their owning desks.
+    </p>
+    <p class="label">Live institutional overview</p>
+    <ul class="tiles">
+      {tiles.map((t) => (
+        <li class="tile">
+          <span class="muted">{t.label}</span>
+          <strong class="num">{t.value}</strong>
+        </li>
+      ))}
+    </ul>
+    <p class="label">Shortcuts</p>
+    <ul class="rows list">
+      <li class="row">
+        <span class="what"><strong>Workspace launcher</strong><br /><span class="muted">Jump to any desk your account can open.</span></span>
+        <a class="btn" href="/portal/workspace">Open →</a>
+      </li>
+      <li class="row">
+        <span class="what"><strong>My Next Steps</strong><br /><span class="muted">Role checklist (navigation aid only).</span></span>
+        <a class="btn" href="/portal/next-steps">Open →</a>
+      </li>
+      <li class="row">
+        <span class="what"><strong>Notifications</strong><br /><span class="muted">In-portal updates for this account.</span></span>
+        <a class="btn" href="/portal/notifications">Open →</a>
+      </li>
+    </ul>
+  </section>
+</Layout>
+
+<style>
+  .stack { display: flex; flex-direction: column; gap: var(--s-5); }
+  .tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+  .tile { display: flex; flex-direction: column; gap: 0.35rem; padding: var(--s-4) 0; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+  .num { font-size: var(--fs-lg, 1.5rem); font-variant-numeric: tabular-nums; }
+</style>

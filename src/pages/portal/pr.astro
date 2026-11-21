@@ -1,0 +1,198 @@
+---
+export const prerender = false;
+import Layout from '../../layouts/Layout.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import PortalNav from '../../components/PortalNav.astro';
+import { db, writeAudit, type MediaPost } from '../../lib/db';
+import { mediaPlatforms, parseMediaPlatform } from '../../lib/members';
+
+const me = Astro.locals.member!;
+const messages: Record<string, string> = {
+  saved: 'Post saved.',
+  deleted: 'Post deleted.',
+};
+const errors: string[] = [];
+const values = { title: '', platform: 'other', url: '', caption: '', status: 'draft' };
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const get = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
+  const intent = String(form.get('intent') ?? '');
+  const id = get('id', 36);
+
+  if (intent === 'save') {
+    values.title = get('title', 160);
+    values.platform = parseMediaPlatform(get('platform', 40)) ?? 'other';
+    values.url = get('url', 400);
+    values.caption = get('caption', 1000);
+    values.status = form.get('status') === 'published' ? 'published' : 'draft';
+    if (!values.title) errors.push('Enter a title.');
+    if (values.url && !/^https?:\/\//i.test(values.url)) errors.push('URL must start with http:// or https://.');
+    if (!errors.length) {
+      const postId = id || crypto.randomUUID();
+      await db()
+        .prepare(
+          `INSERT INTO media_posts (id, title, platform, url, caption, status, created_by, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+           ON CONFLICT (id) DO UPDATE SET
+             title = excluded.title,
+             platform = excluded.platform,
+             url = excluded.url,
+             caption = excluded.caption,
+             status = excluded.status,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(postId, values.title, values.platform, values.url, values.caption, values.status, me.email)
+        .run();
+      await writeAudit({
+        actorEmail: me.email,
+        actorName: me.name,
+        action: values.status === 'published' ? 'media_published' : 'media_saved',
+        entity: postId,
+        detail: values.title,
+        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+      });
+      return Astro.redirect('/portal/pr?msg=saved');
+    }
+  }
+
+  if (intent === 'delete' && id) {
+    await db().prepare(`DELETE FROM media_posts WHERE id = ?`).bind(id).run();
+    await writeAudit({
+      actorEmail: me.email,
+      actorName: me.name,
+      action: 'media_deleted',
+      entity: id,
+      ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+    });
+    return Astro.redirect('/portal/pr?msg=deleted');
+  }
+}
+
+let posts: MediaPost[] = [];
+let failed = false;
+try {
+  const { results } = await db()
+    .prepare(`SELECT * FROM media_posts ORDER BY CASE status WHEN 'published' THEN 0 ELSE 1 END, updated_at DESC`)
+    .all<MediaPost>();
+  posts = results;
+} catch (e) {
+  console.error(e);
+  failed = true;
+}
+
+const editId = Astro.url.searchParams.get('edit') ?? '';
+const editing = posts.find((p) => p.id === editId);
+if (editing && Astro.request.method !== 'POST') {
+  values.title = editing.title;
+  values.platform = editing.platform;
+  values.url = editing.url;
+  values.caption = editing.caption;
+  values.status = editing.status;
+}
+const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
+const published = posts.filter((p) => p.status === 'published');
+---
+
+<Layout title="Public Relations" footer={false}>
+  <PageIntro
+    label="Portfolio"
+    title="PR media <br />desk."
+    lede="Lean showcase posts (links + captions). Not a full media upload factory — keep heavy files off free-plan KV."
+  >
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container section-tight stack">
+    {msg && <p class="notice notice--ok" role="status">{msg}</p>}
+    {failed && <p class="notice notice--error" role="alert">Couldn’t load media posts. Apply migration 0019 if needed.</p>}
+
+    <details class="panel" open={errors.length > 0 || !!editId || posts.length === 0}>
+      <summary class="h2">{editId ? 'Edit post' : 'Draft a post'}</summary>
+      <form class="form" method="post">
+        <input type="hidden" name="intent" value="save" />
+        {editId && <input type="hidden" name="id" value={editId} />}
+        {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
+        <div class="row">
+          <label class="field"><span>Title</span><input name="title" required maxlength="160" value={values.title} /></label>
+          <label class="field">
+            <span>Platform</span>
+            <select name="platform">
+              {mediaPlatforms.map((p) => <option value={p} selected={p === values.platform}>{p}</option>)}
+            </select>
+          </label>
+        </div>
+        <label class="field"><span>URL</span><input name="url" type="url" maxlength="400" placeholder="https://…" value={values.url} /></label>
+        <label class="field"><span>Caption</span><textarea name="caption" rows="3" maxlength="1000">{values.caption}</textarea></label>
+        <label class="field">
+          <span>Status</span>
+          <select name="status">
+            <option value="draft" selected={values.status === 'draft'}>Draft</option>
+            <option value="published" selected={values.status === 'published'}>Published</option>
+          </select>
+        </label>
+        <div class="send">
+          <button class="btn" type="submit">Save</button>
+          {editId && <a class="link" href="/portal/pr">Cancel</a>}
+        </div>
+      </form>
+    </details>
+
+    <p class="label">Published showcase ({published.length})</p>
+    {published.length === 0 ? (
+      <p class="notice">No approved social media posts are available yet. The PR team will publish stories for this gallery.</p>
+    ) : (
+      <ul class="rows list">
+        {published.map((p) => (
+          <li class="row">
+            <span class="what">
+              <strong>{p.title}</strong>
+              <br />
+              <span class="muted">{p.platform}{p.url ? ` · ${p.url}` : ''}</span>
+              {p.caption && <><br /><span class="muted">{p.caption}</span></>}
+            </span>
+            {p.url && <a class="btn" href={p.url} target="_blank" rel="noopener">View</a>}
+          </li>
+        ))}
+      </ul>
+    )}
+
+    <p class="label">All posts ({posts.length})</p>
+    {posts.length > 0 && (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Post</th><th>Platform</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {posts.map((p) => (
+              <tr>
+                <td><strong>{p.title}</strong>{p.caption && <><br /><span class="muted">{p.caption.slice(0, 100)}</span></>}</td>
+                <td>{p.platform}</td>
+                <td>{p.status}</td>
+                <td class="actions">
+                  <a class="link" href={`/portal/pr?edit=${p.id}`}>Edit</a>
+                  <form method="post" onsubmit="return confirm('Delete this post?');">
+                    <input type="hidden" name="intent" value="delete" />
+                    <input type="hidden" name="id" value={p.id} />
+                    <button class="link muted" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Layout>
+
+<style>
+  .stack { display: flex; flex-direction: column; gap: var(--s-5); }
+  .form .row { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
+  .field { display: flex; flex-direction: column; gap: 0.35rem; }
+  .send { display: flex; gap: var(--s-4); align-items: center; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
+  .actions { display: flex; gap: var(--s-3); }
+  button.link { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-decoration: underline; }
+</style>

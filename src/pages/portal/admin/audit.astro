@@ -1,0 +1,67 @@
+---
+export const prerender = false;
+import Layout from '../../../layouts/Layout.astro';
+import PageIntro from '../../../components/PageIntro.astro';
+import PortalNav from '../../../components/PortalNav.astro';
+import { db, type AuditRow } from '../../../lib/db';
+
+let rows: AuditRow[] = [];
+let failed = false;
+try {
+  const { results } = await db()
+    .prepare(`SELECT * FROM audit_log ORDER BY at DESC LIMIT 200`)
+    .all<AuditRow>();
+  rows = results;
+} catch (e) {
+  console.error(e);
+  failed = true;
+}
+---
+
+<Layout title="Audit log" footer={false}>
+  <PageIntro
+    label="Admin"
+    title="Audit <br />log."
+    lede="Append-only trail of recorded portal actions. Newest 200 rows. Demonstration / operations records — not a full SIEM."
+  >
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container section-tight stack">
+    <p class="label"><a class="link" href="/portal/admin">← Admin</a> · {rows.length} recent</p>
+    {failed && <p class="notice notice--error" role="alert">Couldn’t load audit log. Apply migration 0019 if needed.</p>}
+    {!failed && rows.length === 0 && <p class="notice">No audit entries yet. Actions start recording once desks write to the log.</p>}
+    {rows.length > 0 && (
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Time</th><th>User</th><th>Action</th><th>Entity</th><th>Detail</th><th>IP</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td class="muted">{r.at.replace('T', ' ').replace('Z', '')}</td>
+                <td>
+                  <strong>{r.actor_name || '—'}</strong>
+                  <br />
+                  <span class="muted">{r.actor_email}</span>
+                </td>
+                <td>{r.action}</td>
+                <td>{r.entity || <span class="muted">—</span>}</td>
+                <td>{r.detail || <span class="muted">—</span>}</td>
+                <td class="muted">{r.ip || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Layout>
+
+<style>
+  .stack { display: flex; flex-direction: column; gap: var(--s-5); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
+</style>
