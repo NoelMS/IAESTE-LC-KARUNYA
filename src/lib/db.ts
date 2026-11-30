@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { closesAt, fmtTime, isReleasedNow } from './members';
+import { closesAt, fmtTime } from './members';
 
 export type Offer = {
   id: string;
@@ -18,7 +18,7 @@ export type Offer = {
   source: string; // exchange | global | reserved
   mode: string; // regular | fcfs | cobe | remote
   divisions: string; // newline-separated; blank = all members
-  release_opens_at: string; // YYYY-MM-DDTHH:MM India local, or blank
+  release_opens_at: string; // unused (legacy columns; always saved blank)
   release_closes_at: string;
   created_at: string;
 };
@@ -164,6 +164,22 @@ export type StipendRecord = {
   updated_at: string;
 };
 
+export type GalleryPhoto = {
+  id: string;
+  category: string;
+  title: string;
+  alt: string;
+  place: string;
+  year: string;
+  file_key: string;
+  mime: string;
+  bytes: number;
+  published: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type IncomingCandidate = {
   id: string;
   full_name: string;
@@ -227,12 +243,23 @@ export const storageCap = 900 * 1024 ** 2;
 export const dailyApplicationCap = 250;
 
 export async function storageUsed() {
-  const row = await env.DB.prepare(
-    `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM offers)
-          + (SELECT COALESCE(SUM(bytes), 0) FROM applications)
-          + (SELECT COALESCE(SUM(bytes), 0) FROM visa_guides) AS used`,
-  ).first<{ used: number }>();
-  return row?.used ?? 0;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM offers)
+            + (SELECT COALESCE(SUM(bytes), 0) FROM applications)
+            + (SELECT COALESCE(SUM(bytes), 0) FROM visa_guides)
+            + (SELECT COALESCE(SUM(bytes), 0) FROM gallery_photos) AS used`,
+    ).first<{ used: number }>();
+    return row?.used ?? 0;
+  } catch {
+    // Pre-migration 0020 (no gallery_photos table yet).
+    const row = await env.DB.prepare(
+      `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM offers)
+            + (SELECT COALESCE(SUM(bytes), 0) FROM applications)
+            + (SELECT COALESCE(SUM(bytes), 0) FROM visa_guides) AS used`,
+    ).first<{ used: number }>();
+    return row?.used ?? 0;
+  }
 }
 
 export async function applicationsToday() {
@@ -302,11 +329,10 @@ export const fmtBytes = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFi
 export const isUnique = (e: unknown) => String(e).includes('UNIQUE constraint failed');
 
 export const todayIST = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
-// Accepting when lifecycle is scheduled/released, release window allows it, and deadline grace not passed.
+// Accepting when lifecycle is Released and deadline grace has not passed.
 export const isAccepting = (o: Offer) => {
   const life = o.lifecycle || (o.is_open === 1 ? 'released' : 'closed');
-  if (life === 'draft' || life === 'closed') return false;
-  return isReleasedNow(o) && Date.now() <= closesAt(o.deadline, o.deadline_time);
+  return life === 'released' && Date.now() <= closesAt(o.deadline, o.deadline_time);
 };
 export const fmtDeadline = (o: Offer) => `${fmtDate(o.deadline)}, ${fmtTime(o.deadline_time)}`;
 export const weeks = (o: Offer) => (o.min_weeks === o.max_weeks ? `${o.min_weeks} weeks` : `${o.min_weeks}–${o.max_weeks} weeks`);

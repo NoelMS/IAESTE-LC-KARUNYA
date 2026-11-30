@@ -266,11 +266,14 @@ if (Astro.request.method === 'POST') {
   // Shared by release and edit: reads the offer fields and optional PDF, collecting problems into `list`.
   // `freedBytes` is storage the edit will release (the PDF being replaced or removed).
   const readOffer = async (list: string[], { requireFuture, freedBytes = 0 }: { requireFuture: boolean; freedBytes?: number }) => {
-    for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline', 'deadline_time', 'source', 'mode', 'lifecycle', 'release_opens_at', 'release_closes_at'])
-      values[k] = get(k, k.startsWith('release_') ? 20 : 100);
+    for (const k of ['offer_number', 'country', 'field', 'company', 'min_weeks', 'max_weeks', 'deadline', 'deadline_time', 'source', 'mode', 'lifecycle'])
+      values[k] = get(k, 100);
     values.description = get('description', 2000);
     values.offer_number = values.offer_number.toUpperCase();
     values.divisions = encodeDivisions(form.getAll('divisions').map(String));
+    // Legacy columns kept in DB; always clear so old windows cannot resurrect.
+    values.release_opens_at = '';
+    values.release_closes_at = '';
     const min = Number(values.min_weeks), max = Number(values.max_weeks);
     const lifecycle = parseOfferLifecycle(values.lifecycle) ?? 'released';
     values.lifecycle = lifecycle;
@@ -280,16 +283,10 @@ if (Astro.request.method === 'POST') {
     if (!parseOfferSource(values.source)) list.push('Choose an offer source.');
     if (!parseInternshipMode(values.mode)) list.push('Choose an internship mode.');
     if (!parseOfferLifecycle(values.lifecycle)) list.push('Choose a lifecycle stage.');
-    if (!parseDivisions(values.divisions).length) list.push('Select at least one eligible division.');
     if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max > 104 || min > max)
       list.push('Duration must be whole weeks between 1 and 104, with the minimum not above the maximum.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(values.deadline) || !/^\d{2}:\d{2}$/.test(values.deadline_time)) list.push('Enter a valid deadline date and time.');
     else if (requireFuture && deadlineAt(values.deadline, values.deadline_time) <= Date.now()) list.push('The deadline must be in the future.');
-    if (values.release_opens_at && parseIstLocal(values.release_opens_at) == null) list.push('Release opens must be a valid date and time.');
-    if (values.release_closes_at && parseIstLocal(values.release_closes_at) == null) list.push('Release closes must be a valid date and time.');
-    const opens = parseIstLocal(values.release_opens_at), closes = parseIstLocal(values.release_closes_at);
-    if (opens != null && closes != null && closes < opens) list.push('Release closes must be on or after release opens.');
-    if (lifecycle === 'scheduled' && !values.release_opens_at) list.push('Scheduled offers need a release opens time.');
 
     const file = form.get('pdf');
     const pdf = file instanceof File && file.size > 0 ? file : null;
@@ -452,11 +449,11 @@ const now = Date.now();
 const status = (o: Offer) => {
   const life = parseOfferLifecycle(o.lifecycle) ?? (o.is_open === 1 ? 'released' : 'closed');
   if (life === 'draft') return 'Draft';
+  if (life === 'scheduled') return 'Scheduled (not live)';
   if (life === 'closed') return 'Closed';
-  if (life === 'scheduled' && !isAccepting(o)) return 'Scheduled';
   if (now > closesAt(o.deadline, o.deadline_time)) return 'Deadline passed';
   if (now > deadlineAt(o.deadline, o.deadline_time)) return `Late window (${graceHours} h)`;
-  return life === 'scheduled' ? 'Scheduled · live' : 'Released · live';
+  return 'Released · live';
 };
 const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 const openId = Astro.url.searchParams.get('open');
@@ -505,7 +502,7 @@ const zipJob = (o: Offer, list: Application[]) =>
   });
 ---
 
-<Layout title="Admin portfolio" footer={false}>
+<Layout title="Admin portfolio">
   <PageIntro label="Portfolio" title="Admin <br />workspace." lede="Release offers, rank applicants, nominate exactly one per offer, then download the Excel sheet and delete the offer to free space.">
     <PortalNav />
   </PageIntro>
@@ -555,7 +552,7 @@ const zipJob = (o: Offer, list: Application[]) =>
               </summary>
               <div class="body stack">
                 <p class="muted">{weeks(o)} · Deadline {fmtDeadline(o)} (applications accepted until {graceHours} hours after)</p>
-                <p class="muted">{offerLifecycleLabel(parseOfferLifecycle(o.lifecycle) ?? (o.is_open ? 'released' : 'closed'))} · {sourceLabel(parseOfferSource(o.source) ?? 'global')} · {modeLabel(parseInternshipMode(o.mode) ?? 'regular')} · {parseDivisions(o.divisions).length ? parseDivisions(o.divisions).join(', ') : 'All divisions'}{(o.release_opens_at || o.release_closes_at) && ` · Release ${o.release_opens_at || '…'} → ${o.release_closes_at || '…'}`}</p>
+                <p class="muted">{offerLifecycleLabel(parseOfferLifecycle(o.lifecycle) ?? (o.is_open ? 'released' : 'closed'))} · {sourceLabel(parseOfferSource(o.source) ?? 'global')} · {modeLabel(parseInternshipMode(o.mode) ?? 'regular')} · {parseDivisions(o.divisions).length ? `Tags: ${parseDivisions(o.divisions).join(', ')}` : 'No division tags'}</p>
                 <details class="edit" open={editId === o.id}>
                   <summary class="link">Edit offer details</summary>
                   <form class="form" method="post" enctype="multipart/form-data">

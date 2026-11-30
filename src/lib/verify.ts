@@ -220,11 +220,12 @@ export function checkFactsheet(doc: Doc, offer: Pick<Offer, 'offer_number'>): st
 
 // ---------- Parent Undertaking Letter ----------
 
-const templateImages = 2; // logos already in the PUL template
+const templateImages = 2; // logos already in the PUL template (unused while signature image check is off)
+void templateImages;
 
 export function checkPul(doc: Doc, offer: Pick<Offer, 'offer_number' | 'country' | 'min_weeks' | 'max_weeks'>): string[] {
   if (doc.text.replace(/\s/g, '').length < 200)
-    return ["We couldn't read the text in the PUL. Fill in the details on the computer (Word or a typed PDF), then add the signatures as images. A photo or scan of a handwritten form can't be checked."];
+    return ["We couldn't read the text in the PUL. Fill in the details on the computer (Word or a typed PDF). A photo or scan of a handwritten form can't be checked."];
   if (!/Undertaking/i.test(doc.text))
     return ["This file doesn't look like the Parent Undertaking Letter. Download the template on this page and fill it in."];
   const errors: string[] = [];
@@ -247,8 +248,7 @@ export function checkPul(doc: Doc, offer: Pick<Offer, 'offer_number' | 'country'
   else if (weeks.some((w) => w < offer.min_weeks - 0.25 || w > offer.max_weeks + 0.25))
     errors.push(`The PUL duration (${duration}) is outside this offer's range of ${range}.`);
 
-  // ponytail: counts images, can't tell a signature from any other picture. Admin still sees the file.
-  if (doc.images < templateImages + 2)
-    errors.push("Add both the parent's and the mentor's signatures to the PUL as images.");
+  // shortcut: parent/mentor signature image count check off for now — re-enable when committee wants auto-reject without signatures.
+  // Was: if (doc.images < templateImages + 2) errors.push("Add both the parent's and the mentor's signatures…");
   return errors;
 }

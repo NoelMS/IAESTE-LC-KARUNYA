@@ -21,7 +21,7 @@ const openId = Astro.url.searchParams.get('id') ?? '';
 const open = guides.find((g) => g.id === openId) ?? guides[0];
 ---
 
-<Layout title="Visa guidance" footer={false}>
+<Layout title="Visa guidance">
   <PageIntro
     label="Portal"
     title="Visa <br />guidance."

@@ -19,9 +19,9 @@ Legend: `[x]` done · `[ ]` todo · `[-]` skipped for now
 - [x] Faculty campaigns (`/portal/incoming/campaigns`; faculty submit requires open published window)
 
 ### 03 Opportunities / Offer release
-- [x] Richer offers: source, mode, eligible divisions, release window
-- [x] Division-mapped offer visibility for students
-- [x] Offer lifecycle Draft → Scheduled → Released → Closed
+- [x] Richer offers: source, mode, eligible divisions (release window **removed** 2026-11-21 — see `docs/changes.md`)
+- [x] Division tags + student filter (all members see all live offers; filter optional) — was hard gate; changed 2026-11-21 (`docs/changes.md`)
+- [x] Offer lifecycle Draft → Scheduled → Released → Closed (Released + deadline + grace = live)
 
 ### 04 Selection
 - [x] **Application status pipeline** (Submitted → Under review → Shortlisted → Selected / Waitlisted / Not selected → Nominated)
@@ -49,7 +49,8 @@ Legend: `[x]` done · `[ ]` todo · `[-]` skipped for now
 
 ### 10 Media
 - [x] Lean PR media posts + published showcase (`/portal/pr`)
-- [-] Heavy media submit → verify → KV upload factory
+- [x] PR gallery upload by film (Outgoing/Incoming/Events/Culture) → `/gallery` (migration `0020`)
+- [-] Student media submit → verify → heavy factory
 
 ### 11 Administration
 - [x] CMA + Incoming + Faculty + President + PR + Finance + HR roles
@@ -88,4 +89,8 @@ Optional polish: notify on nominate/host stage; SMTP provider for outbox; full s
 | 2026-11-21 | Offer lifecycle | draft/scheduled/released/closed; is_open kept in sync |
 | 2026-11-21 | Membership drive + EoI | /portal/join; Admin review; approve → members |
 | 2026-11-21 | Ops pack | campaigns, audit, outbox, notifications, next steps, president/pr/finance/hr, workspace |
+| 2026-11-21 | Remove release window | Live = Released + deadline + grace only; see docs/changes.md |
+| 2026-11-21 | Division filter not gate | All members see all live offers; tags + portal filter; see docs/changes.md |
+| 2026-11-21 | PR gallery CMS | Category + upload → /gallery; migration 0020; see docs/changes.md |
+| 2026-11-21 | PUL signatures off | Parent/mentor image-count check disabled temporarily |
 | 2026-11-21 | Membership drive edit-by-id | Admin Edit link `?drive=`; form prefill; same-row upsert |

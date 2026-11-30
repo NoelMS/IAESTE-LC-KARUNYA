@@ -82,13 +82,13 @@ if (Astro.request.method === 'POST') {
 const msg = Astro.url.searchParams.get('msg') === 'saved' ? 'Application saved. Admin will review it.' : '';
 ---
 
-<Layout title="Join IAESTE" footer={false}>
+<Layout title="Join IAESTE">
   <PageIntro
     label="Membership"
     title="Join <br />IAESTE LC Karunya."
     lede={`Signed in as ${email}. Submit an expression of interest while a drive is open. After Admin approves you, the full portal opens.`}
   >
-    <form method="post" action="/portal/logout"><button class="link muted" type="submit">Sign out</button></form>
+    <form method="post" action="/portal/logout"><button class="link muted link-btn" type="submit">Sign out</button></form>
   </PageIntro>
 
   <section class="container stack section-tight">
@@ -141,7 +141,9 @@ const msg = Astro.url.searchParams.get('msg') === 'saved' ? 'Application saved. 
             </select>
           </label>
           <label class="field"><span>Note (payment / questions)</span><textarea name="note" maxlength="1000" rows="3">{values.note}</textarea></label>
-          <div class="send"><button class="btn" type="submit">Submit EoI</button></div>
+          <div class="send">
+            <button class="btn" type="submit">Submit EoI <span class="arrow" aria-hidden="true">→</span></button>
+          </div>
         </form>
       </details>
     )}
@@ -155,7 +157,8 @@ const msg = Astro.url.searchParams.get('msg') === 'saved' ? 'Application saved. 
   .form { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-3); }
   .field { display: flex; flex-direction: column; gap: 0.35rem; font-size: var(--fs-sm); }
   .field input, .field textarea, .field select { font: inherit; }
-  .send { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+  .send { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; margin-top: var(--s-2); }
   .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); font-size: var(--fs-sm); }
-  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+  /* Scoped reset must not target .btn — Astro attrs beat global .btn specificity. */
+  button.link-btn { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
 </style>

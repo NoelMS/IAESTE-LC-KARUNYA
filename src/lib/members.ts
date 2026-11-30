@@ -53,7 +53,7 @@ export const nextStepsFor = (role: Role): NextStep[] => {
   ];
   const byRole: Partial<Record<Role, NextStep[]>> = {
     member: [
-      { title: 'Browse live offers', detail: 'Apply while deadlines and release windows allow.', href: '/portal' },
+      { title: 'Browse live offers', detail: 'Apply while the offer is Released and before the deadline (plus grace).', href: '/portal' },
       { title: 'Visa guidance', detail: 'Read CMA country notes (guidance only).', href: '/portal/visa' },
     ],
     admin: [
@@ -70,7 +70,7 @@ export const nextStepsFor = (role: Role): NextStep[] => {
     cma: [{ title: 'Visa library', detail: 'Publish per-country guidance.', href: '/portal/cma' }],
     hr: [{ title: 'HR directory', detail: 'Review membership roster and open drives.', href: '/portal/hr' }],
     president: [{ title: 'President overview', detail: 'Read-only institutional counts and links.', href: '/portal/president' }],
-    pr: [{ title: 'PR media desk', detail: 'Draft and publish showcase posts.', href: '/portal/pr' }],
+    pr: [{ title: 'PR media desk', detail: 'Gallery film uploads and social link posts.', href: '/portal/pr' }],
     finance: [{ title: 'Stipend register', detail: 'Record stipend invoices (no bank transfer).', href: '/portal/finance' }],
     super: [
       { title: 'Admin workspace', detail: 'Full control of members and offers.', href: '/portal/admin' },
@@ -557,7 +557,7 @@ export function checkIncomingActivity(input: IncomingActivityInput): { value?: I
     : { value: { code, title, kind: kind!, instructor, startDate, endDate, venue, scheduleNote }, errors };
 }
 
-// ---------- richer offers (source, mode, divisions, release window) ----------
+// ---------- richer offers (source, mode, divisions, lifecycle) ----------
 
 export const karunyaDivisions = [
   'Civil Engineering',
@@ -623,17 +623,6 @@ export const parseIstLocal = (raw: string | null | undefined): number | null => 
   return Number.isNaN(t) ? null : t;
 };
 
-export type ReleaseWindow = { release_opens_at: string; release_closes_at: string };
-
-/** Empty opens/closes means no extra window (always released while the offer is accepting). */
-export const isReleasedNow = (o: ReleaseWindow, now = Date.now()) => {
-  const opens = parseIstLocal(o.release_opens_at);
-  const closes = parseIstLocal(o.release_closes_at);
-  if (opens != null && now < opens) return false;
-  if (closes != null && now > closes) return false;
-  return true;
-};
-
 export const offerLifecycles = ['draft', 'scheduled', 'released', 'closed'] as const;
 export type OfferLifecycle = (typeof offerLifecycles)[number];
 const offerLifecycleLabels: Record<OfferLifecycle, string> = {
@@ -648,7 +637,7 @@ export const offerLifecycleLabel = (l: OfferLifecycle) => offerLifecycleLabels[l
 /** Keep legacy is_open column aligned: only Released is “open” for old code paths. */
 export const isOpenForLifecycle = (l: OfferLifecycle) => (l === 'released' ? 1 : 0);
 
-export type OfferVisibility = ReleaseWindow & {
+export type OfferVisibility = {
   divisions: string;
   is_open: number;
   lifecycle?: string;
@@ -656,15 +645,24 @@ export type OfferVisibility = ReleaseWindow & {
   deadline_time: string;
 };
 
-/** Lifecycle + deadline grace + release window + division map (blank divisions = all members). */
-export const offerVisibleTo = (o: OfferVisibility, memberDivision: string, now = Date.now()) => {
+/**
+ * Live for any member when lifecycle is Released (or legacy is_open) and before deadline+grace.
+ * Division tags on the offer are for student-side filtering only — not an access gate.
+ * `memberDivision` kept for call-site compatibility; unused.
+ */
+export const offerVisibleTo = (o: OfferVisibility, _memberDivision = '', now = Date.now()) => {
   const life = parseOfferLifecycle(o.lifecycle) ?? (o.is_open === 1 ? 'released' : 'closed');
-  if (life === 'draft' || life === 'closed') return false;
-  if (life !== 'scheduled' && life !== 'released') return false;
-  if (now > closesAt(o.deadline, o.deadline_time) || !isReleasedNow(o, now)) return false;
-  const allowed = parseDivisions(o.divisions);
-  if (!allowed.length) return true;
-  return allowed.includes(memberDivision.trim());
+  if (life !== 'released') return false;
+  return now <= closesAt(o.deadline, o.deadline_time);
+};
+
+/** Portal filter: blank filter = all. Tagged offers match when the tag is selected; untagged offers only under All. */
+export const offerMatchesDivisionFilter = (o: { divisions: string }, filter: string) => {
+  const f = filter.trim();
+  if (!f) return true;
+  const tags = parseDivisions(o.divisions);
+  if (!tags.length) return false;
+  return tags.includes(f);
 };
 
 // ---------- membership drive + EoI ----------
@@ -707,6 +705,12 @@ export const mediaPlatforms = ['youtube', 'facebook', 'instagram', 'other'] as c
 export type MediaPlatform = (typeof mediaPlatforms)[number];
 export const parseMediaPlatform = (raw: string | null | undefined): MediaPlatform | null =>
   mediaPlatforms.includes(raw as MediaPlatform) ? (raw as MediaPlatform) : null;
+
+/** Public /gallery film categories (must match `src/data/gallery.ts`). */
+export const galleryCategories = ['Outgoing', 'Incoming', 'Events', 'Culture'] as const;
+export type GalleryCategory = (typeof galleryCategories)[number];
+export const parseGalleryCategory = (raw: string | null | undefined): GalleryCategory | null =>
+  galleryCategories.includes(raw as GalleryCategory) ? (raw as GalleryCategory) : null;
 
 export const stipendStatuses = ['draft', 'approved', 'paid', 'void'] as const;
 export type StipendStatus = (typeof stipendStatuses)[number];

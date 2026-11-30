@@ -21,8 +21,9 @@ import og10 from '../assets/og-gallery/og10.jpeg';
 import ev1 from '../assets/events/WhatsApp Image 2026-10-22 at 22.36.37.jpeg';
 import ev2 from '../assets/events/WhatsApp Image 2026-10-22 at 22.36.36.jpeg';
 
-// To add a photo: drop it in src/assets/, import it above, add an entry below.
-// The first photo of each category is that film's cover in the gallery loop.
+// Coded photos (below) still ship with the site. PR can also upload to the same films
+// via /portal/pr (no code) — those merge into /gallery at runtime (migration 0020).
+// The first photo of each category (static first, then CMS) is that film's cover.
 export const categories = ['Outgoing', 'Incoming', 'Events', 'Culture'] as const;
 export type Category = (typeof categories)[number];
 

@@ -48,7 +48,7 @@ const unread = rows.filter((r) => r.read !== 1).length;
 const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 ---
 
-<Layout title="Notifications" footer={false}>
+<Layout title="Notifications">
   <PageIntro label="Portal" title="Your <br />notifications." lede="In-portal updates for this account. Email delivery (if queued) is tracked separately in Admin’s outbox.">
     <PortalNav />
   </PageIntro>
@@ -106,5 +106,5 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
   .toolbar { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-4); }
   .actions { display: flex; flex-wrap: wrap; gap: var(--s-3); }
   .unread { font-weight: 500; }
-  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+  button.link, .actions button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
 </style>

@@ -9,7 +9,7 @@ const member = Astro.locals.member!;
 const tiles = workspaceTiles.filter((t) => !('portfolio' in t) || canAccess(member.role, t.portfolio));
 ---
 
-<Layout title="Workspace" footer={false}>
+<Layout title="Workspace">
   <PageIntro label="Portal" title="IAESTE <br />workspace." lede="Choose a desk you can open. Authorization still applies on every destination.">
     <PortalNav />
   </PageIntro>
@@ -21,10 +21,9 @@ const tiles = workspaceTiles.filter((t) => !('portfolio' in t) || canAccess(memb
         <li class="row">
           <span class="what">
             <strong>{t.title}</strong>
-            <br />
             <span class="muted">{t.detail}</span>
           </span>
-          <a class="btn" href={t.href}>Open <span class="arrow" aria-hidden="true">→</span></a>
+          <a class="btn open" href={t.href} aria-label={`Open ${t.title}`}>Open <span class="arrow" aria-hidden="true">→</span></a>
         </li>
       ))}
     </ul>
@@ -33,4 +32,8 @@ const tiles = workspaceTiles.filter((t) => !('portfolio' in t) || canAccess(memb
 
 <style>
   .stack { display: flex; flex-direction: column; gap: var(--s-5); }
+  /* Text on the left, Open button pinned to one right-hand column so every row lines up. */
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: center; gap: var(--s-4); }
+  .what { display: grid; gap: var(--s-1); }
+  .open { justify-content: center; width: 100%; }
 </style>

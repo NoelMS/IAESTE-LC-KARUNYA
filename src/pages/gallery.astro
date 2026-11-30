@@ -1,18 +1,66 @@
 ---
+export const prerender = false;
 import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
 import Layout from '../layouts/Layout.astro';
-import { photos, categories, blurbs } from '../data/gallery';
+import { photos as staticPhotos, categories, blurbs } from '../data/gallery';
+import { db, type GalleryPhoto } from '../lib/db';
 
-const reels = categories.map((name, i) => {
-  const items = photos.filter((p) => p.category === name);
-  const years = [...new Set(items.map((p) => p.year))].sort();
-  return { name, items, no: String(i + 1).padStart(2, '0'), years: years.length > 1 ? `${years[0]}–${years.at(-1)}` : years[0] };
-});
-// Card cover and first panel image share widths + sizes, so the morph target is already cached.
+type Shot = {
+  title: string;
+  alt: string;
+  place: string;
+  year: string;
+  category: (typeof categories)[number];
+  kind: 'static' | 'cms';
+  src: ImageMetadata | string;
+};
+
+const shots: Shot[] = staticPhotos.map((p) => ({
+  title: p.title,
+  alt: p.alt,
+  place: p.place,
+  year: p.year,
+  category: p.category,
+  kind: 'static' as const,
+  src: p.src,
+}));
+
+try {
+  const { results } = await db()
+    .prepare(`SELECT * FROM gallery_photos WHERE published = 1 ORDER BY created_at DESC`)
+    .all<GalleryPhoto>();
+  for (const g of results) {
+    if (!categories.includes(g.category as (typeof categories)[number])) continue;
+    shots.push({
+      title: g.title,
+      alt: g.alt || g.title,
+      place: g.place || 'Karunya',
+      year: g.year || String(new Date().getFullYear()),
+      category: g.category as (typeof categories)[number],
+      kind: 'cms',
+      src: `/gallery/img/${g.id}`,
+    });
+  }
+} catch (e) {
+  console.error('gallery cms load', e);
+}
+
+const reels = categories
+  .map((name, i) => {
+    const items = shots.filter((p) => p.category === name);
+    const years = [...new Set(items.map((p) => p.year))].sort();
+    return {
+      name,
+      items,
+      no: String(i + 1).padStart(2, '0'),
+      years: years.length > 1 ? `${years[0]}–${years.at(-1)}` : years[0] || '—',
+    };
+  })
+  .filter((r) => r.items.length > 0);
+
 const widths = [640, 1024, 1400];
 const sizes = '(min-width: 64rem) 45vw, 90vw';
-// Each card is cut into vertical slices (clipped copies) so it can bend and ripple in CSS 3D.
-// ponytail: DOM slices, not WebGL. More slices = smoother curve, more DOM; a curve shader is the upgrade path.
 const SLICES = 16;
 ---
 
@@ -20,30 +68,40 @@ const SLICES = 16;
   <section class="stage" data-theme="dark" aria-label="Gallery reels">
     <h1 class="sr-only">Gallery</h1>
     <div class="floor" aria-hidden="true"></div>
-    <ul class="track" style={`--n:${SLICES}`}>
-      {reels.map((r) => (
-        <li class="card">
-          <button type="button" class="reel-btn" data-open={r.name} aria-label={`Open ${r.name}, ${r.items.length} photos`}>
-            {Array.from({ length: SLICES }, (_, s) => (
-              <span class="slice" style={`--s:${s}`} aria-hidden="true">
-                <span class="strip">
-                  <span class="frame">
-                    <Image src={r.items[0].src} alt="" {widths} {sizes} loading="eager" draggable="false" />
+    {reels.length === 0 ? (
+      <p class="corner left">Gallery <span>/ no photos yet</span></p>
+    ) : (
+      <>
+        <ul class="track" style={`--n:${SLICES}`}>
+          {reels.map((r) => (
+            <li class="card">
+              <button type="button" class="reel-btn" data-open={r.name} aria-label={`Open ${r.name}, ${r.items.length} photos`}>
+                {Array.from({ length: SLICES }, (_, s) => (
+                  <span class="slice" style={`--s:${s}`} aria-hidden="true">
+                    <span class="strip">
+                      <span class="frame">
+                        {r.items[0].kind === 'static' ? (
+                          <Image src={r.items[0].src as ImageMetadata} alt="" {widths} {sizes} loading="eager" draggable="false" />
+                        ) : (
+                          <img src={r.items[0].src as string} alt="" loading="eager" draggable="false" />
+                        )}
+                      </span>
+                      <span class="code">KARUNYA 400 · {r.no}A</span>
+                      <span class="cap">
+                        <span class="title">{r.name}</span>
+                        <span class="count">{String(r.items.length).padStart(2, '0')} frames</span>
+                      </span>
+                    </span>
                   </span>
-                  <span class="code">KARUNYA 400 · {r.no}A</span>
-                  <span class="cap">
-                    <span class="title">{r.name}</span>
-                    <span class="count">{String(r.items.length).padStart(2, '0')} frames</span>
-                  </span>
-                </span>
-              </span>
-            ))}
-          </button>
-        </li>
-      ))}
-    </ul>
-    <p class="corner left">Gallery <span>/ {reels.length} reels</span></p>
-    <p class="corner right">Scroll to roll · Click to open</p>
+                ))}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p class="corner left">Gallery <span>/ {reels.length} reels</span></p>
+        <p class="corner right">Scroll to roll · Click to open</p>
+      </>
+    )}
   </section>
 
   {reels.map((r) => (
@@ -60,7 +118,11 @@ const SLICES = 16;
       <div class="shots">
         {r.items.map((p, i) => (
           <figure>
-            <Image src={p.src} alt={p.alt} {widths} {sizes} loading={i ? 'lazy' : 'eager'} />
+            {p.kind === 'static' ? (
+              <Image src={p.src as ImageMetadata} alt={p.alt} {widths} {sizes} loading={i ? 'lazy' : 'eager'} />
+            ) : (
+              <img src={p.src as string} alt={p.alt} loading={i ? 'lazy' : 'eager'} />
+            )}
             <figcaption><span>{p.title}</span><span class="index">{p.place} · {p.year}</span></figcaption>
           </figure>
         ))}
@@ -74,12 +136,12 @@ const SLICES = 16;
   function init() {
     const stage = document.querySelector<HTMLElement>('.stage');
     if (!stage) return;
-    const track = stage.querySelector<HTMLElement>('.track')!;
+    const track = stage.querySelector<HTMLElement>('.track');
+    if (!track) return;
     const floor = stage.querySelector<HTMLElement>('.floor')!;
     const cards = [...stage.querySelectorAll<HTMLElement>('.card')];
+    if (!cards.length) return;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // --- Loop: wheel/drag feed `target`, `cur` eases toward it, every slice sits on a cylinder
-    // and a travelling wave ripples through them in proportion to speed.
     const slices = cards.map((c) => [...c.querySelectorAll<HTMLElement>('.slice')]);
     const N = slices[0].length;
     let target = 0, cur = 0, step = 1, W = 1, amp = 0, t = 0, moved = 0, raf = 0, snap = 0;
@@ -90,21 +152,21 @@ const SLICES = 16;
     const render = () => {
       cur = reduce ? target : cur + (target - cur) * 0.085;
       const speed = Math.min(Math.abs(target - cur), 500);
-      const R = innerWidth * (innerWidth < 768 ? 1.8 : 0.85) * (1 - speed / 2200); // flatter on phones so neighbours peek in; bends harder while moving
+      const R = innerWidth * (innerWidth < 768 ? 1.8 : 0.85) * (1 - speed / 2200);
       amp += ((reduce ? 0 : speed / 500) - amp) * 0.12;
       t += 1 / 60;
-      const A = amp * W * 0.05, k = 7 / W; // wave height and wavenumber (~1 ripple per card)
+      const A = amp * W * 0.05, k = 7 / W;
       track.style.perspective = `${R}px`;
-      track.style.setProperty('--ov', `${1.5 + amp * 8}px`); // slices overlap more while waving so no gaps show
+      track.style.setProperty('--ov', `${1.5 + amp * 8}px`);
       cards.forEach((c, i) => {
         const cx = wrapped(i);
         c.style.opacity = Math.abs(cx / R) > 1.2 ? '0' : '';
         slices[i].forEach((sl, s) => {
-          const u = ((s + 0.5) / N - 0.5) * W; // slice centre relative to card centre
+          const u = ((s + 0.5) / N - 0.5) * W;
           const phi = (cx + u) / R;
           const ph = (cx + u) * k - t * 5;
           const z = R * (1 - Math.cos(phi)) + A * Math.sin(ph);
-          const tilt = phi + Math.atan(A * k * Math.cos(ph)); // follow the wave's slope so slices stay joined
+          const tilt = phi + Math.atan(A * k * Math.cos(ph));
           sl.style.transform = `translate3d(${R * Math.sin(phi) - u}px, 0, ${z}px) rotateY(${-tilt}rad)`;
         });
       });
@@ -151,7 +213,6 @@ const SLICES = 16;
       if (i >= 0) target = cur + wrapped(i);
     });
 
-    // --- Reels: open that category's panel (CSS handles the entrance).
     const open = (name: string, card: HTMLElement) => {
       const dialog = document.querySelector<HTMLDialogElement>(`dialog[data-reel="${name}"]`)!;
       dialog.scrollTop = 0;
@@ -211,7 +272,6 @@ const SLICES = 16;
     transform-style: preserve-3d;
   }
   .reel-btn { position: relative; display: block; width: 100%; transform-style: preserve-3d; border-radius: 12px; }
-  /* Slice s shows only its 1/n column of a full copy; --ov overlap (set per frame) covers seams. */
   .slice {
     position: absolute; inset: 0; display: block; will-change: transform; backface-visibility: hidden;
     clip-path: inset(0 calc(100% - (var(--s) + 1) * 100% / var(--n) - var(--ov, 1.5px)) 0 calc(var(--s) * 100% / var(--n) - var(--ov, 1.5px)));
@@ -219,7 +279,6 @@ const SLICES = 16;
   }
   .slice:first-child { position: relative; }
 
-  /* Film frame: sprocket rows top and bottom, edge code in film-stock orange. */
   .strip {
     position: relative; display: block; width: 100%; padding: 2.1rem 0.9rem; border-radius: 12px;
     background: #121210; color: var(--on-ink); text-align: left;
@@ -248,7 +307,6 @@ const SLICES = 16;
   .left { left: var(--gutter); }
   .right { right: var(--gutter); opacity: 0.6; }
 
-  /* Reel panel */
   .reel {
     width: auto; height: auto; max-width: none; max-height: none; inset: 1.5rem; margin: 0; padding: 0; border: 0;
     border-radius: 1.25rem; background: var(--bg); color: var(--text); overflow-y: auto; overscroll-behavior: contain;

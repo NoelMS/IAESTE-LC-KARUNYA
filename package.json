@@ -31,6 +31,7 @@
     "workerd@1.20261012.1": true
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.5",
     "wrangler": "^4.151.1"
   }

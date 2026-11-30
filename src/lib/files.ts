@@ -31,6 +31,14 @@ export const marksheetKind = (bytes: Uint8Array) => {
   return k === 'pdf' || k === 'jpg' || k === 'png' ? k : null;
 };
 
+/** Public gallery uploads: JPG or PNG only. */
+export const galleryImageKind = (bytes: Uint8Array) => {
+  const k = fileKind(bytes);
+  return k === 'jpg' || k === 'png' ? k : null;
+};
+
+export const maxGalleryUpload = 3 * 1024 * 1024;
+
 export const maxLinksText = 10_000; // characters; roughly 100+ links, only there to stop abuse
 
 /** Proof-of-work links: one or more http(s) URLs, separated by new lines, spaces or commas. */

@@ -7,8 +7,11 @@ import { db, fmtDate, fmtDeadline, weeks, type Offer } from '../../lib/db';
 import {
   hostStageLabel,
   internshipStageLabel,
+  karunyaDivisions,
+  offerMatchesDivisionFilter,
   offerVisibleTo,
   parseApplicationStatus,
+  parseDivisions,
   parseHostStage,
   parseInternshipStage,
   parseTravelStage,
@@ -17,38 +20,66 @@ import {
 } from '../../lib/members';
 
 const member = Astro.locals.member!;
+const filterDivision = Astro.url.searchParams.get('division')?.trim() ?? '';
+const safeFilter = karunyaDivisions.includes(filterDivision as (typeof karunyaDivisions)[number]) ? filterDivision : '';
+
 const [{ results: all }, { results: mine }] = await Promise.all([
-  db().prepare(`SELECT * FROM offers WHERE COALESCE(lifecycle, CASE WHEN is_open = 1 THEN 'released' ELSE 'closed' END) IN ('released', 'scheduled') ORDER BY deadline, deadline_time`).all<Offer>(),
+  db().prepare(`SELECT * FROM offers WHERE COALESCE(lifecycle, CASE WHEN is_open = 1 THEN 'released' ELSE 'closed' END) = 'released' ORDER BY deadline, deadline_time`).all<Offer>(),
   db().prepare(
     'SELECT a.created_at, a.status, a.rank, a.host_stage, a.travel_stage, a.internship_stage, o.id, o.offer_number, o.country, o.company FROM applications a JOIN offers o ON o.id = a.offer_id WHERE a.email = ? ORDER BY a.created_at DESC',
   ).bind(member.email).all<{ created_at: string; status: string; rank: number | null; host_stage: string; travel_stage: string; internship_stage: string; id: string; offer_number: string; country: string; company: string }>(),
 ]);
-const offers = all.filter((o) => offerVisibleTo(o, member.division || ''));
+const live = all.filter((o) => offerVisibleTo(o));
+const offers = live.filter((o) => offerMatchesDivisionFilter(o, safeFilter));
 const applied = new Set(mine.map((a) => a.id));
 const first = member.name.split(' ')[0];
 ---
 
-<Layout title="Portal" footer={false}>
-  <PageIntro label="Portal" title={`Hello, <br />${first.replace(/[&<>"']/g, '')}.`} lede="Apply for open IAESTE offers for your division and keep track of what you've submitted.">
+<Layout title="Portal">
+  <PageIntro label="Portal" title={`Hello, <br />${first.replace(/[&<>"']/g, '')}.`} lede="Browse all live IAESTE offers, filter by division tag if you want, and track your applications.">
     <PortalNav />
   </PageIntro>
 
   <section class="container section-tight" aria-labelledby="open-title">
-    <p class="label" id="open-title">Live offers{member.division ? ` · ${member.division}` : ''}</p>
-    {offers.length === 0 ? (
-      <p class="notice">{member.division ? 'No live offers for your division right now.' : 'No live offers right now.'} {!member.division && 'Ask Admin to set your division so division-mapped offers appear.'} New offers appear here as soon as they're released.</p>
+    <p class="label" id="open-title">Live offers ({offers.length}{safeFilter ? ` · ${safeFilter}` : ''})</p>
+
+    <form class="filter" method="get" action="/portal">
+      <label class="field">
+        <span>Filter by division tag</span>
+        <select name="division" onchange="this.form.submit()">
+          <option value="">All offers</option>
+          {karunyaDivisions.map((d) => (
+            <option value={d} selected={safeFilter === d}>
+              {d}{member.division === d ? ' (my division)' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {safeFilter && <a class="link" href="/portal">Clear filter</a>}
+    </form>
+
+    {live.length === 0 ? (
+      <p class="notice">No live offers right now. New offers appear here as soon as they're released.</p>
+    ) : offers.length === 0 ? (
+      <p class="notice">No live offers match this division tag. <a class="link" href="/portal">Show all</a></p>
     ) : (
       <ul class="rows list">
-        {offers.map((o) => (
-          <li class="row">
-            <span class="index">{o.offer_number}</span>
-            <span class="what"><strong>{o.country}</strong> <span class="muted">· {o.company} · {o.field}</span></span>
-            <span class="muted meta">{weeks(o)} · Deadline {fmtDeadline(o)}</span>
-            {applied.has(o.id)
-              ? <span class="tag">Submitted</span>
-              : <a class="btn" href={`/portal/apply/${o.id}`}>Apply <span class="arrow" aria-hidden="true">→</span></a>}
-          </li>
-        ))}
+        {offers.map((o) => {
+          const tags = parseDivisions(o.divisions);
+          return (
+            <li class="row">
+              <span class="index">{o.offer_number}</span>
+              <span class="what">
+                <strong>{o.country}</strong> <span class="muted">· {o.company} · {o.field}</span>
+                {tags.length > 0 && <><br /><span class="muted tags">{tags.join(' · ')}</span></>}
+              </span>
+              <span class="muted meta">{weeks(o)} · Deadline {fmtDeadline(o)}</span>
+              {applied.has(o.id)
+                ? <span class="tag">Submitted</span>
+                : <a class="btn" href={`/portal/apply/${o.id}`}>Apply <span class="arrow" aria-hidden="true">→</span></a>}
+            </li>
+          );
+        })}
       </ul>
     )}
   </section>
@@ -81,10 +112,13 @@ const first = member.name.split(' ')[0];
 
 <style>
   .section-tight { padding-bottom: var(--s-8); }
+  .filter { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: end; margin: var(--s-4) 0; }
+  .filter .field { display: flex; flex-direction: column; gap: 0.35rem; font-size: var(--fs-sm); min-width: min(100%, 18rem); }
+  .filter select { font: inherit; }
   .list { margin-top: var(--s-4); }
   .row { display: grid; gap: var(--s-2) var(--s-5); align-items: center; }
   @media (min-width: 48rem) { .row { grid-template-columns: 9rem 1fr auto auto; } }
-  .meta { font-size: var(--fs-sm); }
+  .meta, .tags { font-size: var(--fs-sm); }
   .tag { justify-self: start; font-size: var(--fs-xs); letter-spacing: 0.08em; text-transform: uppercase; padding: 0.35em 0.9em; border-radius: var(--r-pill); background: #2e7d4f1f; color: #2e7d4f; }
   .note { margin-top: var(--s-4); }
 </style>

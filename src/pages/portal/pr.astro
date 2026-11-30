@@ -3,22 +3,36 @@ export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
-import { db, writeAudit, type MediaPost } from '../../lib/db';
-import { mediaPlatforms, parseMediaPlatform } from '../../lib/members';
+import { db, files, fmtBytes, storageCap, storageUsed, writeAudit, type GalleryPhoto, type MediaPost } from '../../lib/db';
+import { galleryImageKind, maxGalleryUpload, mime } from '../../lib/files';
+import { galleryCategories, mediaPlatforms, parseGalleryCategory, parseMediaPlatform } from '../../lib/members';
 
 const me = Astro.locals.member!;
 const messages: Record<string, string> = {
   saved: 'Post saved.',
   deleted: 'Post deleted.',
+  'photo-saved': 'Gallery photo saved. Publish to show it on /gallery.',
+  'photo-published': 'Gallery photo published — it appears on /gallery.',
+  'photo-deleted': 'Gallery photo deleted.',
 };
 const errors: string[] = [];
+const photoErrors: string[] = [];
 const values = { title: '', platform: 'other', url: '', caption: '', status: 'draft' };
+const photoValues = {
+  category: 'Events' as string,
+  title: '',
+  alt: '',
+  place: '',
+  year: String(new Date().getFullYear()),
+  published: '0',
+};
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const get = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
   const intent = String(form.get('intent') ?? '');
   const id = get('id', 36);
+  const ip = Astro.request.headers.get('cf-connecting-ip') ?? '';
 
   if (intent === 'save') {
     values.title = get('title', 160);
@@ -50,7 +64,7 @@ if (Astro.request.method === 'POST') {
         action: values.status === 'published' ? 'media_published' : 'media_saved',
         entity: postId,
         detail: values.title,
-        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+        ip,
       });
       return Astro.redirect('/portal/pr?msg=saved');
     }
@@ -58,27 +72,140 @@ if (Astro.request.method === 'POST') {
 
   if (intent === 'delete' && id) {
     await db().prepare(`DELETE FROM media_posts WHERE id = ?`).bind(id).run();
+    await writeAudit({ actorEmail: me.email, actorName: me.name, action: 'media_deleted', entity: id, ip });
+    return Astro.redirect('/portal/pr?msg=deleted');
+  }
+
+  if (intent === 'photo-save') {
+    photoValues.category = parseGalleryCategory(get('category', 40)) ?? 'Events';
+    photoValues.title = get('title', 120);
+    photoValues.alt = get('alt', 300);
+    photoValues.place = get('place', 80);
+    photoValues.year = get('year', 10);
+    photoValues.published = form.get('published') === '1' ? '1' : '0';
+    const existing = id
+      ? await db().prepare(`SELECT * FROM gallery_photos WHERE id = ?`).bind(id).first<GalleryPhoto>()
+      : null;
+    if (id && !existing) photoErrors.push('That photo was not found.');
+    if (!photoValues.title) photoErrors.push('Enter a title.');
+    if (!/^\d{4}$/.test(photoValues.year)) photoErrors.push('Enter a 4-digit year.');
+
+    const file = form.get('image');
+    const upload = file instanceof File && file.size > 0 ? file : null;
+    let bytes: Uint8Array | null = null;
+    let kind: 'jpg' | 'png' | null = null;
+    if (upload) {
+      bytes = new Uint8Array(await upload.arrayBuffer());
+      kind = galleryImageKind(bytes);
+      if (upload.size > maxGalleryUpload) photoErrors.push('Image must be under 3 MB.');
+      else if (!kind) photoErrors.push('Image must be a JPG or PNG.');
+      else if ((await storageUsed()) - (existing?.bytes ?? 0) + upload.size > storageCap)
+        photoErrors.push('File storage is full. Delete old gallery photos or offer PDFs to free space.');
+    } else if (!existing) {
+      photoErrors.push('Choose an image to upload.');
+    }
+
+    if (!photoErrors.length) {
+      const photoId = existing?.id ?? crypto.randomUUID();
+      const key = `gallery/${photoId}.${kind ?? (existing?.mime.includes('png') ? 'png' : 'jpg')}`;
+      const mimeType = kind ? mime[kind] : existing!.mime;
+      const size = upload && bytes ? upload.size : existing!.bytes;
+      const fileKey = upload ? key : existing!.file_key;
+      if (upload && bytes) {
+        await files().put(fileKey, bytes, { metadata: { type: mimeType } });
+        if (existing?.file_key && existing.file_key !== fileKey) await files().delete(existing.file_key);
+      }
+      await db()
+        .prepare(
+          `INSERT INTO gallery_photos (id, category, title, alt, place, year, file_key, mime, bytes, published, created_by, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+           ON CONFLICT (id) DO UPDATE SET
+             category = excluded.category,
+             title = excluded.title,
+             alt = excluded.alt,
+             place = excluded.place,
+             year = excluded.year,
+             file_key = excluded.file_key,
+             mime = excluded.mime,
+             bytes = excluded.bytes,
+             published = excluded.published,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          photoId,
+          photoValues.category,
+          photoValues.title,
+          photoValues.alt || photoValues.title,
+          photoValues.place,
+          photoValues.year,
+          fileKey,
+          mimeType,
+          size,
+          Number(photoValues.published),
+          me.email,
+        )
+        .run();
+      await writeAudit({
+        actorEmail: me.email,
+        actorName: me.name,
+        action: photoValues.published === '1' ? 'gallery_published' : 'gallery_saved',
+        entity: photoId,
+        detail: `${photoValues.category} · ${photoValues.title}`,
+        ip,
+      });
+      return Astro.redirect(`/portal/pr?msg=${photoValues.published === '1' ? 'photo-published' : 'photo-saved'}#gallery`);
+    }
+  }
+
+  if (intent === 'photo-publish' && id) {
+    const published = form.get('published') === '1' ? 1 : 0;
+    await db()
+      .prepare(`UPDATE gallery_photos SET published = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?`)
+      .bind(published, id)
+      .run();
     await writeAudit({
       actorEmail: me.email,
       actorName: me.name,
-      action: 'media_deleted',
+      action: published ? 'gallery_published' : 'gallery_unpublished',
       entity: id,
-      ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+      ip,
     });
-    return Astro.redirect('/portal/pr?msg=deleted');
+    return Astro.redirect(`/portal/pr?msg=${published ? 'photo-published' : 'photo-saved'}#gallery`);
+  }
+
+  if (intent === 'photo-delete' && id) {
+    const row = await db().prepare(`SELECT file_key FROM gallery_photos WHERE id = ?`).bind(id).first<{ file_key: string }>();
+    await db().prepare(`DELETE FROM gallery_photos WHERE id = ?`).bind(id).run();
+    if (row?.file_key) await files().delete(row.file_key);
+    await writeAudit({ actorEmail: me.email, actorName: me.name, action: 'gallery_deleted', entity: id, ip });
+    return Astro.redirect('/portal/pr?msg=photo-deleted#gallery');
   }
 }
 
 let posts: MediaPost[] = [];
+let gallery: GalleryPhoto[] = [];
 let failed = false;
+let galleryFailed = false;
+let used = 0;
 try {
-  const { results } = await db()
-    .prepare(`SELECT * FROM media_posts ORDER BY CASE status WHEN 'published' THEN 0 ELSE 1 END, updated_at DESC`)
-    .all<MediaPost>();
-  posts = results;
+  const [{ results: p }, u] = await Promise.all([
+    db().prepare(`SELECT * FROM media_posts ORDER BY CASE status WHEN 'published' THEN 0 ELSE 1 END, updated_at DESC`).all<MediaPost>(),
+    storageUsed(),
+  ]);
+  posts = p;
+  used = u;
 } catch (e) {
   console.error(e);
   failed = true;
+}
+try {
+  const { results } = await db()
+    .prepare(`SELECT * FROM gallery_photos ORDER BY category, created_at DESC`)
+    .all<GalleryPhoto>();
+  gallery = results;
+} catch (e) {
+  console.error(e);
+  galleryFailed = true;
 }
 
 const editId = Astro.url.searchParams.get('edit') ?? '';
@@ -90,25 +217,117 @@ if (editing && Astro.request.method !== 'POST') {
   values.caption = editing.caption;
   values.status = editing.status;
 }
+const photoEditId = Astro.url.searchParams.get('photo') ?? '';
+const photoEditing = gallery.find((g) => g.id === photoEditId);
+if (photoEditing && Astro.request.method !== 'POST') {
+  photoValues.category = photoEditing.category;
+  photoValues.title = photoEditing.title;
+  photoValues.alt = photoEditing.alt;
+  photoValues.place = photoEditing.place;
+  photoValues.year = photoEditing.year;
+  photoValues.published = photoEditing.published === 1 ? '1' : '0';
+}
 const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 const published = posts.filter((p) => p.status === 'published');
 ---
 
-<Layout title="Public Relations" footer={false}>
+<Layout title="Public Relations">
   <PageIntro
     label="Portfolio"
     title="PR media <br />desk."
-    lede="Lean showcase posts (links + captions). Not a full media upload factory — keep heavy files off free-plan KV."
+    lede="Publish social links, and upload photos into gallery films (Outgoing, Incoming, Events, Culture) without editing code."
   >
     <PortalNav />
   </PageIntro>
 
   <section class="container section-tight stack">
     {msg && <p class="notice notice--ok" role="status">{msg}</p>}
+    <p class="muted">Storage used for uploads: {fmtBytes(used)} / {fmtBytes(storageCap)}. <a class="link" href="/gallery" target="_blank" rel="noopener">Open public gallery ↗</a></p>
+
+    <p class="label" id="gallery">Gallery films</p>
+    {galleryFailed && <p class="notice notice--error" role="alert">Couldn’t load gallery photos. Apply migration 0020 if needed.</p>}
+
+    <details class="panel" open={photoErrors.length > 0 || !!photoEditId || gallery.length === 0}>
+      <summary class="h2">{photoEditId ? 'Edit gallery photo' : 'Add photo to a film'}</summary>
+      <form class="form" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="intent" value="photo-save" />
+        {photoEditId && <input type="hidden" name="id" value={photoEditId} />}
+        {photoErrors.length > 0 && <div class="notice notice--error" role="alert"><ul>{photoErrors.map((e) => <li>{e}</li>)}</ul></div>}
+        <div class="row">
+          <label class="field">
+            <span>Film / category</span>
+            <select name="category" required>
+              {galleryCategories.map((c) => <option value={c} selected={c === photoValues.category}>{c}</option>)}
+            </select>
+          </label>
+          <label class="field"><span>Title</span><input name="title" required maxlength="120" value={photoValues.title} /></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>Place</span><input name="place" maxlength="80" placeholder="Karunya / Germany" value={photoValues.place} /></label>
+          <label class="field"><span>Year</span><input name="year" required maxlength="4" pattern="\d{4}" value={photoValues.year} /></label>
+        </div>
+        <label class="field"><span>Alt text (accessibility)</span><input name="alt" maxlength="300" placeholder="Describe the photo" value={photoValues.alt} /></label>
+        <label class="field">
+          <span>{photoEditId ? 'Replace image (optional, JPG/PNG, max 3 MB)' : 'Image (JPG/PNG, max 3 MB)'}</span>
+          <input name="image" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required={!photoEditId} />
+        </label>
+        {photoEditId && photoEditing && (
+          <p class="muted">
+            <img class="thumb" src={`/portal/pr/img/${photoEditing.id}`} alt="" />
+            {photoEditing.published === 1 ? 'Live on /gallery.' : 'Draft — publish to show on /gallery.'}
+          </p>
+        )}
+        <label class="check"><input type="checkbox" name="published" value="1" checked={photoValues.published === '1'} /> Publish on /gallery now</label>
+        <div class="send">
+          <button class="btn" type="submit">{photoEditId ? 'Save photo' : 'Upload photo'}</button>
+          {photoEditId && <a class="link" href="/portal/pr#gallery">Cancel</a>}
+        </div>
+      </form>
+    </details>
+
+    <p class="label">Gallery photos ({gallery.length})</p>
+    {gallery.length === 0 && !galleryFailed ? (
+      <p class="notice">No CMS gallery photos yet. Upload one above — pick Outgoing, Incoming, Events or Culture.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Photo</th><th>Film</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {gallery.map((g) => (
+              <tr>
+                <td>
+                  <strong>{g.title}</strong>
+                  <br />
+                  <span class="muted">{g.place || '—'} · {g.year} · {fmtBytes(g.bytes)}</span>
+                </td>
+                <td>{g.category}</td>
+                <td>{g.published === 1 ? 'Published' : 'Draft'}</td>
+                <td class="actions">
+                  <a class="link" href={`/portal/pr?photo=${g.id}#gallery`}>Edit</a>
+                  <form method="post">
+                    <input type="hidden" name="intent" value="photo-publish" />
+                    <input type="hidden" name="id" value={g.id} />
+                    <input type="hidden" name="published" value={g.published === 1 ? '0' : '1'} />
+                    <button class="link" type="submit">{g.published === 1 ? 'Unpublish' : 'Publish'}</button>
+                  </form>
+                  <form method="post" onsubmit="return confirm('Delete this photo?');">
+                    <input type="hidden" name="intent" value="photo-delete" />
+                    <input type="hidden" name="id" value={g.id} />
+                    <button class="link muted" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    <p class="label">Social link posts</p>
     {failed && <p class="notice notice--error" role="alert">Couldn’t load media posts. Apply migration 0019 if needed.</p>}
 
-    <details class="panel" open={errors.length > 0 || !!editId || posts.length === 0}>
-      <summary class="h2">{editId ? 'Edit post' : 'Draft a post'}</summary>
+    <details class="panel" open={errors.length > 0 || !!editId}>
+      <summary class="h2">{editId ? 'Edit post' : 'Draft a social post'}</summary>
       <form class="form" method="post">
         <input type="hidden" name="intent" value="save" />
         {editId && <input type="hidden" name="id" value={editId} />}
@@ -140,7 +359,7 @@ const published = posts.filter((p) => p.status === 'published');
 
     <p class="label">Published showcase ({published.length})</p>
     {published.length === 0 ? (
-      <p class="notice">No approved social media posts are available yet. The PR team will publish stories for this gallery.</p>
+      <p class="notice">No social link posts published yet.</p>
     ) : (
       <ul class="rows list">
         {published.map((p) => (
@@ -149,7 +368,6 @@ const published = posts.filter((p) => p.status === 'published');
               <strong>{p.title}</strong>
               <br />
               <span class="muted">{p.platform}{p.url ? ` · ${p.url}` : ''}</span>
-              {p.caption && <><br /><span class="muted">{p.caption}</span></>}
             </span>
             {p.url && <a class="btn" href={p.url} target="_blank" rel="noopener">View</a>}
           </li>
@@ -157,30 +375,32 @@ const published = posts.filter((p) => p.status === 'published');
       </ul>
     )}
 
-    <p class="label">All posts ({posts.length})</p>
     {posts.length > 0 && (
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Post</th><th>Platform</th><th>Status</th><th></th></tr></thead>
-          <tbody>
-            {posts.map((p) => (
-              <tr>
-                <td><strong>{p.title}</strong>{p.caption && <><br /><span class="muted">{p.caption.slice(0, 100)}</span></>}</td>
-                <td>{p.platform}</td>
-                <td>{p.status}</td>
-                <td class="actions">
-                  <a class="link" href={`/portal/pr?edit=${p.id}`}>Edit</a>
-                  <form method="post" onsubmit="return confirm('Delete this post?');">
-                    <input type="hidden" name="intent" value="delete" />
-                    <input type="hidden" name="id" value={p.id} />
-                    <button class="link muted" type="submit">Delete</button>
-                  </form>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <>
+        <p class="label">All social posts ({posts.length})</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Post</th><th>Platform</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              {posts.map((p) => (
+                <tr>
+                  <td><strong>{p.title}</strong></td>
+                  <td>{p.platform}</td>
+                  <td>{p.status}</td>
+                  <td class="actions">
+                    <a class="link" href={`/portal/pr?edit=${p.id}`}>Edit</a>
+                    <form method="post" onsubmit="return confirm('Delete this post?');">
+                      <input type="hidden" name="intent" value="delete" />
+                      <input type="hidden" name="id" value={p.id} />
+                      <button class="link muted" type="submit">Delete</button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>
     )}
   </section>
 </Layout>
@@ -189,10 +409,12 @@ const published = posts.filter((p) => p.status === 'published');
   .stack { display: flex; flex-direction: column; gap: var(--s-5); }
   .form .row { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
   .field { display: flex; flex-direction: column; gap: 0.35rem; }
+  .check { display: flex; gap: 0.5rem; align-items: center; }
   .send { display: flex; gap: var(--s-4); align-items: center; }
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
   th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
-  .actions { display: flex; gap: var(--s-3); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--s-3); }
   button.link { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-decoration: underline; }
+  .thumb { max-width: 12rem; max-height: 8rem; object-fit: cover; border-radius: var(--r-sm, 0.35rem); display: block; margin-top: 0.5rem; }
 </style>

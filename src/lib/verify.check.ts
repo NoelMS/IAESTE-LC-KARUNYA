@@ -40,7 +40,6 @@ import {
   travelStageForHost,
   travelStageLabel,
   travelStages,
-  isReleasedNow,
   karunyaDivisions,
   modeLabel,
   offerSources,
@@ -52,10 +51,13 @@ import {
   nextStepsFor,
   offerLifecycleLabel,
   offerLifecycles,
+  offerMatchesDivisionFilter,
   offerVisibleTo,
   parseOfferLifecycle,
+  parseGalleryCategory,
   parseMediaPlatform,
   parseStipendStatus,
+  galleryCategories,
   checkEoi,
   workspaceTiles,
   parseApplicationStatus,
@@ -131,6 +133,9 @@ assert.ok(nextStepsFor('president').some((s) => s.href.includes('/portal/preside
 assert.ok(workspaceTiles.some((t) => t.href === '/portal/workspace' || t.id === 'admin'));
 assert.equal(parseMediaPlatform('youtube'), 'youtube');
 assert.equal(parseMediaPlatform('x'), null);
+assert.equal(parseGalleryCategory('Outgoing'), 'Outgoing');
+assert.equal(parseGalleryCategory('Film'), null);
+assert.equal(galleryCategories.length, 4);
 assert.equal(parseStipendStatus('paid'), 'paid');
 assert.equal(
   isCampaignOpenNow({ published: 1, opens_at: '2026-01-01T00:00', closes_at: '2026-12-31T23:59' }, Date.parse('2026-06-01T00:00:00+05:30')),
@@ -296,7 +301,7 @@ assert.equal(canAccess('admin', 'outgoing'), true);
 assert.equal(canAccess('outgoing', 'outgoing'), true);
 assert.equal(canAccess('hr', 'outgoing'), false);
 
-// Richer offers: source, mode, divisions, release window, division visibility.
+// Richer offers: source, mode, divisions, lifecycle + deadline (no release window).
 assert.ok(karunyaDivisions.includes('Computer Science and Engineering'));
 assert.equal(parseOfferSource('global'), 'global');
 assert.equal(parseOfferSource('nope'), null);
@@ -310,27 +315,29 @@ assert.deepEqual(parseDivisions(['Computer Science and Engineering', 'nope', 'Co
 assert.equal(encodeDivisions(['Water Institute', 'Agriculture']), 'Agriculture\nWater Institute');
 assert.equal(parseIstLocal('2026-11-17T20:30'), Date.parse('2026-11-17T20:30:00+05:30'));
 assert.equal(parseIstLocal(''), null);
-assert.equal(isReleasedNow({ release_opens_at: '', release_closes_at: '' }, Date.parse('2026-11-17T12:00:00+05:30')), true);
-assert.equal(isReleasedNow({ release_opens_at: '2026-11-18T00:00', release_closes_at: '' }, Date.parse('2026-11-17T12:00:00+05:30')), false);
-assert.equal(isReleasedNow({ release_opens_at: '', release_closes_at: '2026-11-17T10:00' }, Date.parse('2026-11-17T12:00:00+05:30')), false);
 assert.equal(
-  offerVisibleTo({ divisions: '', release_opens_at: '', release_closes_at: '', is_open: 1, deadline: '2099-01-01', deadline_time: '23:59' }, 'Computer Science and Engineering'),
+  offerVisibleTo({ divisions: '', is_open: 1, lifecycle: 'released', deadline: '2099-01-01', deadline_time: '23:59' }, 'Computer Science and Engineering'),
   true,
 );
+// Division tags do not gate access — any member sees a Released offer.
 assert.equal(
   offerVisibleTo(
-    { divisions: 'Computer Science and Engineering\nMechanical Engineering', release_opens_at: '', release_closes_at: '', is_open: 1, deadline: '2099-01-01', deadline_time: '23:59' },
-    'Agriculture',
-  ),
-  false,
-);
-assert.equal(
-  offerVisibleTo(
-    { divisions: 'Agriculture', release_opens_at: '', release_closes_at: '', is_open: 1, deadline: '2099-01-01', deadline_time: '23:59' },
+    { divisions: 'Computer Science and Engineering\nMechanical Engineering', is_open: 1, lifecycle: 'released', deadline: '2099-01-01', deadline_time: '23:59' },
     'Agriculture',
   ),
   true,
 );
+assert.equal(
+  offerVisibleTo(
+    { divisions: 'Agriculture', is_open: 1, lifecycle: 'released', deadline: '2099-01-01', deadline_time: '23:59' },
+    'Agriculture',
+  ),
+  true,
+);
+assert.equal(offerMatchesDivisionFilter({ divisions: 'Agriculture' }, ''), true);
+assert.equal(offerMatchesDivisionFilter({ divisions: 'Agriculture' }, 'Agriculture'), true);
+assert.equal(offerMatchesDivisionFilter({ divisions: 'Agriculture' }, 'Mechanical Engineering'), false);
+assert.equal(offerMatchesDivisionFilter({ divisions: '' }, 'Agriculture'), false);
 assert.equal(parseOfferLifecycle('scheduled'), 'scheduled');
 assert.equal(offerLifecycleLabel('draft'), 'Draft');
 assert.equal(offerLifecycles.length, 4);
@@ -338,14 +345,21 @@ assert.equal(isOpenForLifecycle('released'), 1);
 assert.equal(isOpenForLifecycle('draft'), 0);
 assert.equal(
   offerVisibleTo(
-    { divisions: '', release_opens_at: '', release_closes_at: '', is_open: 0, lifecycle: 'draft', deadline: '2099-01-01', deadline_time: '23:59' },
+    { divisions: '', is_open: 0, lifecycle: 'draft', deadline: '2099-01-01', deadline_time: '23:59' },
     'Agriculture',
   ),
   false,
 );
 assert.equal(
   offerVisibleTo(
-    { divisions: '', release_opens_at: '2099-01-01T00:00', release_closes_at: '', is_open: 0, lifecycle: 'scheduled', deadline: '2099-12-01', deadline_time: '23:59' },
+    { divisions: '', is_open: 0, lifecycle: 'scheduled', deadline: '2099-12-01', deadline_time: '23:59' },
+    'Agriculture',
+  ),
+  false,
+);
+assert.equal(
+  offerVisibleTo(
+    { divisions: '', is_open: 1, lifecycle: 'released', deadline: '2020-01-01', deadline_time: '00:00' },
     'Agriculture',
   ),
   false,
@@ -407,7 +421,8 @@ const blankPul = await load('Parent-Undertaking-Letter.docx');
 assert.ok(blankPul);
 const pulErrors = checkPul(blankPul, offer);
 assert.ok(pulErrors.some((e) => e.includes('Offer Number')));
-assert.ok(pulErrors.some((e) => e.includes('signatures')));
+// Signature image count check is off for now — do not require 'signatures' in errors.
+assert.ok(!pulErrors.some((e) => e.includes('signatures')));
 
 assert.equal(await readDoc(new TextEncoder().encode('not a document')), null);
 console.log('verify: all checks passed');

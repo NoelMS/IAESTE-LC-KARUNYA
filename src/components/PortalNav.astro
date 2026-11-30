@@ -14,21 +14,48 @@ const titles = {
   finance: 'Finance',
 } as const;
 const mine = portfolios.filter((p) => canAccess(member.role, p));
+const path = Astro.url.pathname.replace(/\/$/, '');
+const general = [
+  ['/portal', 'Home'],
+  ['/portal/workspace', 'Workspace'],
+  ['/portal/next-steps', 'Next Steps'],
+  ['/portal/notifications', 'Notifications'],
+  ['/portal/visa', 'Visa guidance'],
+] as const;
+const cur = (href: string) => (path === href || (href !== '/portal' && path.startsWith(`${href}/`)) ? 'page' : undefined);
 ---
 
 <nav class="portal-nav" aria-label="Portal">
-  <a class="link" href="/portal">Portal home</a>
-  <a class="link" href="/portal/workspace">Workspace</a>
-  <a class="link" href="/portal/next-steps">Next Steps</a>
-  <a class="link" href="/portal/notifications">Notifications</a>
-  <a class="link" href="/portal/visa">Visa guidance</a>
-  {mine.map((p) => <a class="link" href={`/portal/${p}`}>{titles[p]} workspace</a>)}
-  <span class="muted who">{member.name} · {member.email}</span>
-  <form method="post" action="/portal/logout"><button class="link muted" type="submit">Sign out</button></form>
+  <div class="group">
+    <span class="tag">Portal</span>
+    <ul>
+      {general.map(([href, label]) => <li><a class="link" href={href} aria-current={cur(href)}>{label}</a></li>)}
+    </ul>
+  </div>
+  {mine.length > 0 && (
+    <div class="group">
+      <span class="tag">Desks</span>
+      <ul>
+        {mine.map((p) => <li><a class="link" href={`/portal/${p}`} aria-current={cur(`/portal/${p}`)}>{titles[p]}</a></li>)}
+      </ul>
+    </div>
+  )}
+  <div class="account">
+    <span class="muted who">{member.name} · {member.email}</span>
+    <form method="post" action="/portal/logout"><button class="link muted" type="submit">Sign out</button></form>
+  </div>
 </nav>
 
 <style>
-  .portal-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); font-size: var(--fs-sm); }
-  .who { margin-left: auto; }
+  .portal-nav { display: grid; gap: var(--s-3); font-size: var(--fs-sm); max-width: 60rem; }
+  .group { display: grid; grid-template-columns: 5rem 1fr; align-items: baseline; gap: var(--s-3); }
+  .tag { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  ul { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); list-style: none; margin: 0; padding: 0; }
+  .account {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-5);
+    padding-top: var(--s-3); border-top: 1px solid var(--line);
+  }
+  .who { overflow-wrap: anywhere; }
   button { font: inherit; color: inherit; cursor: pointer; }
+  @media (max-width: 40rem) { .group { grid-template-columns: 1fr; gap: var(--s-1); } }
 </style>

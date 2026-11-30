@@ -558,7 +558,7 @@ const candById = Object.fromEntries(all.map((c) => [c.id, c]));
 const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 ---
 
-<Layout title="Incoming portfolio" footer={false}>
+<Layout title="Incoming portfolio">
   <PageIntro
     label="Portfolio"
     title="Incoming <br />workspace."
@@ -595,7 +595,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
               {karunyaDivisions.map((d) => <option value={d} selected={d === offerValues.division}>{d}</option>)}
             </select>
           </label>
-          <label class="field"><span>Slots (1�20)</span><input name="slots" type="number" min="1" max="20" required value={offerValues.slots} /></label>
+          <label class="field"><span>Slots (1–20)</span><input name="slots" type="number" min="1" max="20" required value={offerValues.slots} /></label>
         </div>
         <label class="field"><span>Research / notes</span><textarea name="research" maxlength="400" rows="2">{offerValues.research}</textarea></label>
         <label class="field">
@@ -658,7 +658,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
                     <br />
                     <span class="muted">{o.submitted_by ? `Submitted by ${o.submitted_by}` : 'Entered by committee'}</span>
                   </td>
-                  <td>{o.division || <span class="muted">�</span>}</td>
+                  <td>{o.division || <span class="muted">—</span>}</td>
                   <td>{o.slots}</td>
                   <td>
                     <form method="post" class="stage-form">
@@ -720,7 +720,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
               <option value="">— none —</option>
               {linkableOffers.map((o) => (
                 <option value={o.id} selected={o.id === values.faculty_offer_id}>
-                  {o.title} � {o.supervisor}{o.status !== 'ready_for_agc' ? ' (linked)' : ''}
+                  {o.title} · {o.supervisor}{o.status !== 'ready_for_agc' ? ' (linked)' : ''}
                 </option>
               ))}
             </select>
@@ -783,28 +783,28 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
                     <br />
                     <a class="link" href={`mailto:${c.email}`}>{c.email}</a>
                     <br />
-                    <span class="muted">{c.nationality} � {c.home_university || '�'}</span>
+                    <span class="muted">{c.nationality} · {c.home_university || '—'}</span>
                   </td>
                   <td>
-                    {c.internship_title || <span class="muted">�</span>}
+                    {c.internship_title || <span class="muted">—</span>}
                     <br />
-                    <span class="muted">{c.discipline || '�'}{c.supervisor ? ` � ${c.supervisor}` : ''}</span>
+                    <span class="muted">{c.discipline || '—'}{c.supervisor ? ` · ${c.supervisor}` : ''}</span>
                   </td>
                   <td>
                     {fo ? (
                       <>
                         <strong>{fo.title}</strong>
                         <br />
-                        <span class="muted">{fo.supervisor} � {facultyOfferStatusLabel(parseFacultyOfferStatus(fo.status) ?? 'draft')}</span>
+                        <span class="muted">{fo.supervisor} · {facultyOfferStatusLabel(parseFacultyOfferStatus(fo.status) ?? 'draft')}</span>
                       </>
                     ) : (
-                      <span class="muted">�</span>
+                      <span class="muted">—</span>
                     )}
                   </td>
                   <td>
                     {c.proposed_start || c.proposed_end
                       ? `${c.proposed_start ? fmtDate(c.proposed_start) : '—'} → ${c.proposed_end ? fmtDate(c.proposed_end) : '—'}`
-                      : <span class="muted">�</span>}
+                      : <span class="muted">—</span>}
                     <br />
                     <span class="muted">Updated {fmtDate(c.updated_at.slice(0, 10))}</span>
                   </td>
@@ -958,7 +958,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
             <select name="activity_id" required>
               <option value="">—</option>
               {openActivities.map((a) => (
-                <option value={a.id} selected={a.id === focusActivityId}>{a.code} � {a.title}</option>
+                <option value={a.id} selected={a.id === focusActivityId}>{a.code} · {a.title}</option>
               ))}
             </select>
           </label>
@@ -967,7 +967,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
             <select name="candidate_id" required>
               <option value="">—</option>
               {all.map((c) => (
-                <option value={c.id}>{c.full_name} � {c.email}</option>
+                <option value={c.id}>{c.full_name} · {c.email}</option>
               ))}
             </select>
           </label>
@@ -980,7 +980,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
       <>
         <p class="label">
           Enrolments for {activities.find((a) => a.id === focusActivityId)?.code ?? 'activity'}
-          {' � '}
+          {' · '}
           <a class="link" href="/portal/incoming#academics">Clear</a>
         </p>
         {enrolments.filter((e) => e.activity_id === focusActivityId).length === 0 ? (
