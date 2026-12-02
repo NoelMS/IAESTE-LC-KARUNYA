@@ -7,6 +7,7 @@ import { applicationsToday, dailyApplicationCap, db, esc, files, fmtDate, fmtDea
 import { docKind, marksheetKind, maxLinksText, maxUpload, mime, parseLinks, type Kind } from '../../../lib/files';
 import { applyLimit } from '../../../lib/limit';
 import { checkApplicant, offerVisibleTo } from '../../../lib/members';
+import { getClientIp } from '../../../lib/platform';
 
 const member = Astro.locals.member!;
 const { id = '' } = Astro.params;
@@ -37,7 +38,7 @@ async function load(entry: FormDataEntryValue | null, label: string, kindOf: (b:
 }
 
 if (Astro.request.method === 'POST' && accepting && !already) {
-  const ip = Astro.clientAddress;
+  const ip = getClientIp(Astro.request, Astro.clientAddress ?? '');
   if (await applyLimit.blocked(ip)) {
     errors.push('Too many submissions from your network. Please try again in 15 minutes.');
     Astro.response.status = 429;

@@ -5,6 +5,7 @@ import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
 import { db, writeAudit, type IncomingCandidate, type StipendRecord } from '../../lib/db';
 import { parseStipendStatus, stipendStatusLabel, stipendStatuses } from '../../lib/members';
+import { getClientIp } from '../../lib/platform';
 
 const me = Astro.locals.member!;
 const messages: Record<string, string> = {
@@ -57,7 +58,7 @@ if (Astro.request.method === 'POST') {
         action: 'stipend_saved',
         entity: rid,
         detail: `${values.period} · ${values.status}`,
-        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+        ip: getClientIp(Astro.request, Astro.clientAddress ?? ''),
       });
       return Astro.redirect('/portal/finance?msg=saved');
     }

@@ -2,9 +2,35 @@ import { defineMiddleware } from 'astro:middleware';
 import { canAccess, emailFromSession, portfolios, sessionCookie, type Member, type Portfolio } from './lib/auth';
 import { db } from './lib/db';
 
+function isSameSitePost(request: Request, url: URL): boolean {
+  if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') return true;
+  const expectedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || request.headers.get('host') || url.host;
+  const origin = request.headers.get('origin');
+  if (origin && origin !== 'null') {
+    try {
+      return new URL(origin).host === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+  const referer = request.headers.get('referer');
+  if (referer) {
+    try {
+      return new URL(referer).host === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+  return origin !== 'null';
+}
+
 export const onRequest = defineMiddleware(async (ctx, next) => {
   const path = ctx.url.pathname.replace(/\/$/, '') || '/';
   if (!path.startsWith('/portal')) return next();
+
+  if (!isSameSitePost(ctx.request, ctx.url)) {
+    return new Response('Forbidden', { status: 403 });
+  }
 
   // Looked up on every request, so removing a member or changing a role takes effect immediately.
   const email = emailFromSession(ctx.cookies.get(sessionCookie)?.value);

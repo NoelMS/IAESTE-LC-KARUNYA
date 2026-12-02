@@ -236,6 +236,7 @@ const fmt = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numer
 
 <style>
   /* In their words: three postcards fanned like a hand of cards; they spread on hover. */
+  .stories { overflow-x: clip; }
   .stories-grid { display: grid; gap: var(--s-8); align-items: center; }
   @media (min-width: 64rem) { .stories-grid { grid-template-columns: 5fr 7fr; } }
   .stories-copy { display: grid; gap: var(--s-6); justify-items: start; }

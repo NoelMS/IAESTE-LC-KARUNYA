@@ -5,6 +5,7 @@ import PageIntro from '../../../components/PageIntro.astro';
 import PortalNav from '../../../components/PortalNav.astro';
 import { db, writeAudit, type FacultyCampaign } from '../../../lib/db';
 import { isCampaignOpenNow, parseIstLocal } from '../../../lib/members';
+import { getClientIp } from '../../../lib/platform';
 
 const me = Astro.locals.member!;
 const messages: Record<string, string> = {
@@ -74,7 +75,7 @@ if (Astro.request.method === 'POST') {
         action: id ? 'campaign_updated' : 'campaign_created',
         entity: campaignId,
         detail: values.title,
-        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+        ip: getClientIp(Astro.request, Astro.clientAddress ?? ''),
       });
       return Astro.redirect(`/portal/incoming/campaigns?msg=${id ? 'updated' : 'created'}`);
     }
@@ -110,7 +111,7 @@ if (Astro.request.method === 'POST') {
         actorName: me.name,
         action: 'campaign_deleted',
         entity: id,
-        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+        ip: getClientIp(Astro.request, Astro.clientAddress ?? ''),
       });
       return Astro.redirect('/portal/incoming/campaigns?msg=deleted');
     }

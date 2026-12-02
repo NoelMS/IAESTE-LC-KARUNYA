@@ -9,6 +9,7 @@ const full = async (img?: ImageMetadata) => img && (await getImage({ src: img, w
 const groups = await Promise.all(
   teams.map(async (t) => ({ ...t, members: await Promise.all(t.members.map(async (m) => ({ ...m, full: await full(m.image) }))) })),
 );
+const hasPhotos = groups.some((t) => t.members.some((m) => m.full));
 ---
 
 <Layout title="People" description="The students and faculty behind IAESTE LC Karunya.">
@@ -49,13 +50,15 @@ const groups = await Promise.all(
   ))}
   </div>
 
-  <dialog class="viewer" data-viewer aria-label="Photo">
-    <figure>
-      <img alt="" />
-      <figcaption><span class="name"></span> <span class="muted"></span></figcaption>
-    </figure>
-    <button class="close" type="button" data-close aria-label="Close">✕</button>
-  </dialog>
+  {hasPhotos && (
+    <dialog class="viewer" data-viewer aria-label="Photo">
+      <figure>
+        <img alt="" />
+        <figcaption><span class="name"></span> <span class="muted"></span></figcaption>
+      </figure>
+      <button class="close" type="button" data-close aria-label="Close">✕</button>
+    </dialog>
+  )}
 </Layout>
 
 <script>
@@ -104,8 +107,9 @@ const groups = await Promise.all(
 </script>
 
 <style>
-  .board { position: relative; }
-  .sky { position: absolute; inset: 0 0 auto; z-index: 3; pointer-events: none; aspect-ratio: 1024 / 326; }
+  .board { position: relative; overflow-x: clip; }
+  .board :global(.intro) { position: relative; z-index: 2; }
+  .sky { position: absolute; inset: 0 0 auto; z-index: 1; pointer-events: none; aspect-ratio: 1024 / 326; opacity: 0.45; }
   /* Route is drawn at the screenshot's 1024×326 proportions, scaled to full width. */
   .route, .plane { position: absolute; top: 0; left: 0; z-index: 3; pointer-events: none; }
   .route { width: 100%; height: auto; overflow: visible; }

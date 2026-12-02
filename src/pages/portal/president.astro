@@ -39,7 +39,7 @@ try {
          (SELECT COUNT(*) FROM offers WHERE COALESCE(lifecycle, CASE WHEN is_open = 1 THEN 'released' ELSE 'closed' END) = 'released') AS offers_open,
          (SELECT COUNT(*) FROM applications) AS applications,
          (SELECT COUNT(*) FROM applications WHERE status = 'nominated') AS nominated,
-         (SELECT COUNT(*) FROM applications WHERE host_stage = 'accepted') AS host_accepted,
+         (SELECT COUNT(*) FROM applications WHERE host_stage = 'accepted_by_host') AS host_accepted,
          (SELECT COUNT(*) FROM applications WHERE travel_stage = 'cleared') AS travel_cleared,
          (SELECT COUNT(*) FROM inbound_candidates) AS incoming,
          (SELECT COUNT(*) FROM faculty_offers WHERE status = 'ready_for_agc') AS faculty_ready,

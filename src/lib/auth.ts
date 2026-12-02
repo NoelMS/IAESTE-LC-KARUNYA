@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { env as cf } from 'cloudflare:workers';
+import { getEnv } from './platform';
 import { checkIdToken, domain, type GoogleResult } from './members';
 
 export * from './members';
@@ -8,8 +8,8 @@ export const sessionCookie = 'portal';
 export const sessionAge = 60 * 60 * 8;
 export const oauthCookie = 'portal_oauth';
 
-// Secrets: `wrangler secret put` in production, .env locally.
-const env = (k: string) => (cf as unknown as Record<string, string | undefined>)[k];
+// Secrets: `wrangler secret put` in production, .env locally, or process.env on AWS.
+const env = (k: string) => getEnv(k);
 const secret = () => env('PORTAL_SECRET') ?? '';
 const b64 = (s: string | Buffer) => Buffer.from(s).toString('base64url');
 const unb64 = (s: string) => Buffer.from(s, 'base64url').toString();

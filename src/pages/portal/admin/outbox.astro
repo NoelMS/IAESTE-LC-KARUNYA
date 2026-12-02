@@ -5,6 +5,7 @@ import PageIntro from '../../../components/PageIntro.astro';
 import PortalNav from '../../../components/PortalNav.astro';
 import { db, queueEmail, writeAudit, type EmailOutboxRow } from '../../../lib/db';
 import { parseOutboxStatus } from '../../../lib/members';
+import { getClientIp } from '../../../lib/platform';
 
 const me = Astro.locals.member!;
 const messages: Record<string, string> = {
@@ -33,7 +34,7 @@ if (Astro.request.method === 'POST') {
         action: 'email_queued',
         entity: 'email_outbox',
         detail: values.recipient,
-        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+        ip: getClientIp(Astro.request, Astro.clientAddress ?? ''),
       });
       return Astro.redirect('/portal/admin/outbox?msg=queued');
     }
@@ -58,7 +59,7 @@ if (Astro.request.method === 'POST') {
         action: 'email_status',
         entity: id,
         detail: status,
-        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+        ip: getClientIp(Astro.request, Astro.clientAddress ?? ''),
       });
       return Astro.redirect('/portal/admin/outbox?msg=marked');
     }

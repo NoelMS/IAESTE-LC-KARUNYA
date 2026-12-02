@@ -31,7 +31,7 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
     <nav class="container" aria-label="Mobile">
       <ul>
         {[...nav, cta].map((l, i) => (
-          <li style={`--i:${i}`}><a href={l.href} aria-current={current(l.href)}><span class="index">0{i + 1}</span>{l.label}</a></li>
+          <li style={`--i:${i}`}><a href={l.href} aria-current={current(l.href)}><span class="index">{String(i + 1).padStart(2, '0')}</span>{l.label}</a></li>
         ))}
       </ul>
       <p class="muted menu-foot">{site.email}</p>
@@ -105,7 +105,7 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
 
   .bar {
     position: relative; z-index: 2;
-    display: flex; align-items: center; gap: var(--s-6);
+    display: flex; align-items: center; gap: clamp(1rem, 1.5vw, var(--s-6));
     height: var(--header-h);
     transition: height var(--dur-base) var(--ease-out);
   }
@@ -123,11 +123,11 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
   .is-compact .bar { height: 3.75rem; }
   .menu-open .bar::before { opacity: 0; }
 
-  .brand { display: inline-flex; align-items: center; gap: var(--s-3); margin-right: auto; font-size: var(--fs-sm); letter-spacing: -0.01em; }
+  .brand { display: inline-flex; align-items: center; gap: var(--s-3); margin-right: auto; font-size: var(--fs-sm); letter-spacing: -0.01em; white-space: nowrap; flex-shrink: 0; }
   .brand b { font-weight: 650; letter-spacing: 0.02em; }
   /* White PNG used as a mask so the emblem always takes the header's text colour. */
   .logo-mark {
-    width: 2.5rem; aspect-ratio: 326 / 296;
+    width: 2.5rem; aspect-ratio: 326 / 296; flex-shrink: 0;
     background: currentColor;
     mask: url('/logo-mark.png') center / contain no-repeat;
     transition: transform var(--dur-slow) var(--ease-out), width var(--dur-base) var(--ease-out);
@@ -135,8 +135,9 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
   .is-compact .logo-mark { width: 2.125rem; }
   .brand:hover .logo-mark { transform: rotate(-8deg) scale(1.05); }
 
-  .nav ul { display: flex; gap: var(--s-6); font-size: var(--fs-sm); }
-  .cta { min-height: 2.5rem; padding-inline: var(--s-4); --btn-bg: var(--fg); --btn-fg: var(--bg); transition: background-color var(--dur-base) var(--ease-out); }
+  .nav ul { display: flex; gap: clamp(0.9rem, 1.4vw, var(--s-6)); font-size: var(--fs-sm); }
+  .nav a { white-space: nowrap; }
+  .cta { min-height: 2.5rem; padding-inline: var(--s-4); --btn-bg: var(--fg); --btn-fg: var(--bg); white-space: nowrap; flex-shrink: 0; transition: background-color var(--dur-base) var(--ease-out); }
   .menu-btn { display: none; align-items: center; gap: var(--s-3); min-height: 2.75rem; font-size: var(--fs-sm); }
   .burger { display: grid; gap: 5px; width: 1.25rem; }
   .burger i { display: block; height: 1.5px; background: currentColor; transition: transform var(--dur-base) var(--ease-out); }
@@ -145,7 +146,8 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
 
   .menu {
     position: fixed; inset: 0; z-index: 1;
-    padding-top: calc(var(--header-h) + var(--s-6));
+    padding-top: calc(var(--header-h) + var(--s-6)); padding-bottom: var(--s-7);
+    overflow-y: auto; overscroll-behavior: contain;
     visibility: hidden; clip-path: inset(0 0 100% 0);
     transition: clip-path var(--dur-slow) var(--ease-in-out), visibility 0s var(--dur-slow);
   }
@@ -162,7 +164,7 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
   .menu a[aria-current='page'] { color: var(--muted); }
   .menu-foot { margin-top: var(--s-6); font-size: var(--fs-sm); }
 
-  @media (max-width: 63.99rem) {
+  @media (max-width: 74.99rem) {
     .nav, .cta { display: none; }
     .menu-btn { display: inline-flex; }
   }

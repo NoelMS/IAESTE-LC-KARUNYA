@@ -79,6 +79,7 @@ html {
   line-height: 1.55;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 body { min-height: 100svh; overflow-x: clip; }
 img, video, svg { display: block; max-width: 100%; }
@@ -101,8 +102,8 @@ p { text-wrap: pretty; }
 .skip-link:focus-visible { transform: none; }
 
 .sr-only {
-  position: absolute; width: 1px; height: 1px; overflow: hidden;
-  clip: rect(0 0 0 0); white-space: nowrap;
+  position: absolute; left: 0; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
 }
 
 /* ─── Layout ─────────────────────────────────────────── */

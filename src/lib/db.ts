@@ -1,5 +1,5 @@
-import { env } from 'cloudflare:workers';
 import { closesAt, fmtTime } from './members';
+import { getDb, getEnv, getFiles } from './platform';
 
 export type Offer = {
   id: string;
@@ -233,18 +233,22 @@ export type IncomingAttendance = {
   created_at: string;
 };
 
-export const db = () => env.DB;
-export const files = () => env.FILES;
+export const db = () => getDb();
+export const files = () => getFiles();
 
-// Free-plan guard for KV (1 GB stored, 1,000 writes a day; nothing is ever billed, writes just fail past it).
+// Free-plan guard for KV (1 GB stored, 1,000 writes a day; overridable via env on AWS/S3).
 // Uploads stop at 900 MB, and at 250 applications a day (3 writes each: Factsheet, PUL, marksheet),
 // leaving room for offer PDFs. Admin frees space by exporting an offer to Excel and deleting it.
-export const storageCap = 900 * 1024 ** 2;
-export const dailyApplicationCap = 250;
+const numEnv = (k: string, fallback: number) => {
+  const n = Number(getEnv(k));
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+export const storageCap = numEnv('STORAGE_CAP_BYTES', 900 * 1024 ** 2);
+export const dailyApplicationCap = numEnv('DAILY_APPLICATION_CAP', 250);
 
 export async function storageUsed() {
   try {
-    const row = await env.DB.prepare(
+    const row = await db().prepare(
       `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM offers)
             + (SELECT COALESCE(SUM(bytes), 0) FROM applications)
             + (SELECT COALESCE(SUM(bytes), 0) FROM visa_guides)
@@ -253,7 +257,7 @@ export async function storageUsed() {
     return row?.used ?? 0;
   } catch {
     // Pre-migration 0020 (no gallery_photos table yet).
-    const row = await env.DB.prepare(
+    const row = await db().prepare(
       `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM offers)
             + (SELECT COALESCE(SUM(bytes), 0) FROM applications)
             + (SELECT COALESCE(SUM(bytes), 0) FROM visa_guides) AS used`,
@@ -263,7 +267,7 @@ export async function storageUsed() {
 }
 
 export async function applicationsToday() {
-  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM applications WHERE created_at >= strftime('%Y-%m-%dT00:00:00Z', 'now')").first<{ n: number }>();
+  const row = await db().prepare("SELECT COUNT(*) AS n FROM applications WHERE created_at >= strftime('%Y-%m-%dT00:00:00Z', 'now')").first<{ n: number }>();
   return row?.n ?? 0;
 }
 

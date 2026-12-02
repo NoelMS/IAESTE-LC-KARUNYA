@@ -6,6 +6,7 @@ import PortalNav from '../../components/PortalNav.astro';
 import { db, files, fmtBytes, storageCap, storageUsed, writeAudit, type GalleryPhoto, type MediaPost } from '../../lib/db';
 import { galleryImageKind, maxGalleryUpload, mime } from '../../lib/files';
 import { galleryCategories, mediaPlatforms, parseGalleryCategory, parseMediaPlatform } from '../../lib/members';
+import { getClientIp } from '../../lib/platform';
 
 const me = Astro.locals.member!;
 const messages: Record<string, string> = {
@@ -32,7 +33,7 @@ if (Astro.request.method === 'POST') {
   const get = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
   const intent = String(form.get('intent') ?? '');
   const id = get('id', 36);
-  const ip = Astro.request.headers.get('cf-connecting-ip') ?? '';
+  const ip = getClientIp(Astro.request, Astro.clientAddress ?? '');
 
   if (intent === 'save') {
     values.title = get('title', 160);
