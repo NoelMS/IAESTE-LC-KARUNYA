@@ -8,7 +8,7 @@ import { parseOutboxStatus } from '../../../lib/members';
 
 const me = Astro.locals.member!;
 const messages: Record<string, string> = {
-  queued: 'Message queued (not sent — no SMTP on free Workers).',
+  queued: 'Message queued (not sent - no SMTP on free Workers).',
   marked: 'Status updated.',
 };
 const errors: string[] = [];
@@ -83,7 +83,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
   <PageIntro
     label="Admin"
     title="Email <br />outbox."
-    lede="Queue outbound messages for later delivery. Free Workers has no SMTP — mark Sent/Failed manually after an external send, or wire a provider later."
+    lede="Queue outbound messages for later delivery. Free Workers has no SMTP - mark Sent/Failed manually after an external send, or wire a provider later."
   >
     <PortalNav />
   </PageIntro>
@@ -128,7 +128,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
                 <td>{r.status}</td>
                 <td>{r.attempts}</td>
                 <td class="muted">{r.queued_at.replace('T', ' ').replace('Z', '')}</td>
-                <td class="muted">{r.sent_at ? r.sent_at.replace('T', ' ').replace('Z', '') : '—'}</td>
+                <td class="muted">{r.sent_at ? r.sent_at.replace('T', ' ').replace('Z', '') : '-'}</td>
                 <td>
                   {r.status === 'queued' && (
                     <form method="post" class="inline">

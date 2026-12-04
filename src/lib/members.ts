@@ -1,19 +1,22 @@
 // Pure rules for who may sign in and where they go. No Cloudflare imports, so `npm run check:verify` can test it.
 
 export const domain = 'karunya.edu.in';
+/** LC portfolio desks (Faculty is a separate faculty login, not an LC portfolio). */
 export const portfolios = [
   'outgoing',
   'hr',
   'admin',
   'cma',
   'incoming',
-  'faculty',
   'president',
   'pr',
   'finance',
 ] as const;
 export type Portfolio = (typeof portfolios)[number];
-export type Role = Portfolio | 'super' | 'member';
+/** Faculty keeps a gated /portal/faculty desk but is not listed with LC portfolios. */
+export type Desk = Portfolio | 'faculty';
+export const desks: readonly Desk[] = [...portfolios, 'faculty'];
+export type Role = Desk | 'super' | 'member';
 export const roles: Role[] = [
   'member',
   'admin',
@@ -29,8 +32,8 @@ export const roles: Role[] = [
 ];
 export type Member = { email: string; name: string; register_number: string; role: Role; division: string; created_at: string };
 
-/** Admin also opens Outgoing / CMA / Incoming; Super opens everything. */
-export const canAccess = (role: Role | null | undefined, p: Portfolio) =>
+/** Admin also opens Outgoing / CMA / Incoming; Super opens everything. Faculty is only its own desk. */
+export const canAccess = (role: Role | null | undefined, p: Desk) =>
   role === 'super' ||
   role === p ||
   (p === 'outgoing' && role === 'admin') ||
@@ -43,9 +46,16 @@ const portfolioHomes: Role[] = ['admin', 'outgoing', 'hr', 'cma', 'incoming', 'f
 export const home = (role: Role) =>
   role === 'super' ? '/portal/workspace' : portfolioHomes.includes(role) ? `/portal/${role}` : '/portal';
 
+/** Only student members apply to outbound offers. Portfolio / faculty / super use their desks. */
+export const canApplyOffers = (role: Role | null | undefined) => role === 'member';
+
+/** Heads and faculty shown on the HR coordinators directory (not plain members). */
+export const isCoordinatorRole = (role: Role | null | undefined) =>
+  !!role && role !== 'member' && roles.includes(role);
+
 export type NextStep = { title: string; detail: string; href: string };
 
-/** Role-based Next Steps (navigation aid — not proof of completion). */
+/** Role-based Next Steps (navigation aid - not proof of completion). */
 export const nextStepsFor = (role: Role): NextStep[] => {
   const common: NextStep[] = [
     { title: 'Check notifications', detail: 'Read portal updates for your account.', href: '/portal/notifications' },
@@ -57,23 +67,23 @@ export const nextStepsFor = (role: Role): NextStep[] => {
       { title: 'Visa guidance', detail: 'Read CMA country notes (guidance only).', href: '/portal/visa' },
     ],
     admin: [
-      { title: 'Membership & offers', detail: 'Review EoIs, release offers, manage members.', href: '/portal/admin' },
+      { title: 'Offer release & membership', detail: 'ADMIN SOP: release, screen, nominate; membership drive.', href: '/portal/admin' },
       { title: 'Audit log', detail: 'Inspect recorded portal actions.', href: '/portal/admin/audit' },
-      { title: 'Email outbox', detail: 'Queue and track outbound messages.', href: '/portal/admin/outbox' },
+      { title: 'Email outbox', detail: 'Queue winner / correction / rejection style mails.', href: '/portal/admin/outbox' },
     ],
-    outgoing: [{ title: 'Host & travel desk', detail: 'Advance host, pre-departure and internship stages.', href: '/portal/outgoing' }],
+    outgoing: [{ title: 'Nomination to pre-departure', detail: 'Outgoing SOP: EP nomination, decision, Arrival Note.', href: '/portal/outgoing' }],
     incoming: [
-      { title: 'Incoming desk', detail: 'Candidates, faculty offers, academics.', href: '/portal/incoming' },
-      { title: 'Faculty campaigns', detail: 'Open/close faculty offer generation windows.', href: '/portal/incoming/campaigns' },
+      { title: 'Pre-arrival to settling in', detail: 'Incoming SOP: nomination, acceptance packet, buddies.', href: '/portal/incoming' },
+      { title: 'Faculty campaigns', detail: 'Open windows for faculty offer generation.', href: '/portal/incoming/campaigns' },
     ],
-    faculty: [{ title: 'Submit faculty offers', detail: 'Draft or submit placements while a campaign is open.', href: '/portal/faculty' }],
-    cma: [{ title: 'Visa library', detail: 'Publish per-country guidance.', href: '/portal/cma' }],
-    hr: [{ title: 'HR directory', detail: 'Review membership roster and open drives.', href: '/portal/hr' }],
+    faculty: [{ title: 'Faculty placements', detail: 'Submit internal offers while a campaign is open.', href: '/portal/faculty' }],
+    cma: [{ title: 'Mobility & visa', detail: 'CMA SOP: mobility tracker + country visa notes.', href: '/portal/cma' }],
+    hr: [{ title: 'Recruitment & preferences', detail: 'IR HR SOP: preference form, portfolio assignment, heads roster.', href: '/portal/hr' }],
     president: [{ title: 'President overview', detail: 'Read-only institutional counts and links.', href: '/portal/president' }],
-    pr: [{ title: 'PR media desk', detail: 'Gallery film uploads and social link posts.', href: '/portal/pr' }],
-    finance: [{ title: 'Stipend register', detail: 'Record stipend invoices (no bank transfer).', href: '/portal/finance' }],
+    pr: [{ title: 'PR media desk', detail: 'Posters/gallery support for Admin, HR, Incoming.', href: '/portal/pr' }],
+    finance: [{ title: 'PFA, covenant & stipend', detail: 'Finance SOP: placement fees + incoming stipends.', href: '/portal/finance' }],
     super: [
-      { title: 'Admin workspace', detail: 'Full control of members and offers.', href: '/portal/admin' },
+      { title: 'Admin workspace', detail: 'Offer release, membership, nominate.', href: '/portal/admin' },
       { title: 'Audit & outbox', detail: 'Security trail and email queue.', href: '/portal/admin/audit' },
     ],
   };
@@ -213,13 +223,14 @@ export const hostStages = [
 ] as const;
 export type HostStage = (typeof hostStages)[number];
 
+/** Labels follow Outgoing SOP: Nomination → EP → employer decision. */
 const hostStageLabels: Record<HostStage, string> = {
-  documents_pending: 'Documents pending',
-  ready_to_submit: 'Ready to submit',
-  submitted_to_host: 'Submitted to host',
+  documents_pending: 'Nomination documents',
+  ready_to_submit: 'Ready for EP',
+  submitted_to_host: 'Submitted in EP',
   additional_info: 'Additional information',
-  accepted_by_host: 'Accepted by host',
-  rejected_by_host: 'Rejected by host',
+  accepted_by_host: 'Accepted (employer)',
+  rejected_by_host: 'Rejected (employer)',
 };
 
 export const parseHostStage = (raw: string | null | undefined): HostStage | null =>
@@ -246,11 +257,12 @@ export const travelStages = [
 ] as const;
 export type TravelStage = (typeof travelStages)[number];
 
+/** Labels follow Outgoing SOP pre-departure (tickets, office order, Arrival Note). */
 const travelStageLabels: Record<TravelStage, string> = {
-  preparing_documents: 'Preparing documents',
-  evidence_reviewed: 'Evidence reviewed',
-  resubmission_requested: 'Resubmission requested',
-  cleared: 'Cleared for pre-departure',
+  preparing_documents: 'Tickets & insurance',
+  evidence_reviewed: 'Office order / docs checked',
+  resubmission_requested: 'Corrections needed',
+  cleared: 'Arrival Note submitted',
 };
 
 export const parseTravelStage = (raw: string | null | undefined): TravelStage | null =>
@@ -369,12 +381,13 @@ export const incomingStages = [
 ] as const;
 export type IncomingStage = (typeof incomingStages)[number];
 
+/** Labels follow Incoming SOP: Pre-Arrival → Arrival → Settling In. */
 const incomingStageLabels: Record<IncomingStage, string> = {
-  registered: 'Registered',
-  under_review: 'Under review',
-  accepted: 'Accepted',
-  arrived: 'Arrived',
-  active: 'Internship active',
+  registered: 'Nomination received',
+  under_review: 'Faculty confirmation',
+  accepted: 'Acceptance packet',
+  arrived: 'Arrived (C/S-Form)',
+  active: 'Settling in / active',
   completed: 'Completed',
   withdrawn: 'Withdrawn',
   not_accepted: 'Not accepted',
@@ -647,7 +660,7 @@ export type OfferVisibility = {
 
 /**
  * Live for any member when lifecycle is Released (or legacy is_open) and before deadline+grace.
- * Division tags on the offer are for student-side filtering only — not an access gate.
+ * Division tags on the offer are for student-side filtering only - not an access gate.
  * `memberDivision` kept for call-site compatibility; unused.
  */
 export const offerVisibleTo = (o: OfferVisibility, _memberDivision = '', now = Date.now()) => {
@@ -716,6 +729,58 @@ export const stipendStatuses = ['draft', 'approved', 'paid', 'void'] as const;
 export type StipendStatus = (typeof stipendStatuses)[number];
 export const parseStipendStatus = (raw: string | null | undefined): StipendStatus | null =>
   stipendStatuses.includes(raw as StipendStatus) ? (raw as StipendStatus) : null;
+
+/** Finance SOP: PFA (Exchange) or Covenant (Global). */
+export const placementDocTypes = ['pfa', 'covenant'] as const;
+export type PlacementDocType = (typeof placementDocTypes)[number];
+export const parsePlacementDocType = (raw: string | null | undefined): PlacementDocType | null =>
+  placementDocTypes.includes(raw as PlacementDocType) ? (raw as PlacementDocType) : null;
+export const placementDocTypeLabel = (t: PlacementDocType) => (t === 'pfa' ? 'PFA (Exchange)' : 'Covenant (Global)');
+
+export const placementFeeStatuses = ['requested', 'sent', 'signed', 'paid', 'refunded'] as const;
+export type PlacementFeeStatus = (typeof placementFeeStatuses)[number];
+export const parsePlacementFeeStatus = (raw: string | null | undefined): PlacementFeeStatus | null =>
+  placementFeeStatuses.includes(raw as PlacementFeeStatus) ? (raw as PlacementFeeStatus) : null;
+export const placementFeeStatusLabel = (s: PlacementFeeStatus) =>
+  ({ requested: 'Requested from Outgoing', sent: 'Sent to student', signed: 'Signed', paid: 'Paid + receipt', refunded: 'Refunded' })[s];
+
+/** IR HR SOP: preference form → portfolio assignment. */
+export const preferenceStatuses = ['submitted', 'assigned'] as const;
+export type PreferenceStatus = (typeof preferenceStatuses)[number];
+export const parsePreferenceStatus = (raw: string | null | undefined): PreferenceStatus | null =>
+  preferenceStatuses.includes(raw as PreferenceStatus) ? (raw as PreferenceStatus) : null;
+export const preferenceStatusLabel = (s: PreferenceStatus) => (s === 'assigned' ? 'Assigned' : 'Submitted');
+
+/** Assignable desks from preference form (excludes member/super). ITDA is LC portfolio; no portal desk yet. */
+export const assignablePortfolios = [
+  'admin',
+  'outgoing',
+  'hr',
+  'cma',
+  'incoming',
+  'president',
+  'pr',
+  'finance',
+  'faculty',
+  'itda',
+] as const;
+export type AssignablePortfolio = (typeof assignablePortfolios)[number];
+export const parseAssignablePortfolio = (raw: string | null | undefined): AssignablePortfolio | null =>
+  assignablePortfolios.includes(raw as AssignablePortfolio) ? (raw as AssignablePortfolio) : null;
+export const assignablePortfolioLabel = (p: AssignablePortfolio) =>
+  ({
+    admin: 'Admin',
+    outgoing: 'Outgoing',
+    hr: 'HR',
+    cma: 'CMA',
+    incoming: 'Incoming',
+    president: 'President',
+    pr: 'PR',
+    finance: 'Finance',
+    faculty: 'Faculty',
+    itda: 'ITDA',
+  })[p];
+
 export const stipendStatusLabel = (s: StipendStatus) =>
   ({ draft: 'Draft', approved: 'Approved', paid: 'Paid', void: 'Void' })[s];
 
@@ -724,23 +789,23 @@ export type OutboxStatus = (typeof outboxStatuses)[number];
 export const parseOutboxStatus = (raw: string | null | undefined): OutboxStatus | null =>
   outboxStatuses.includes(raw as OutboxStatus) ? (raw as OutboxStatus) : null;
 
-/** Workspace launcher tiles (role-gated by canAccess / member path). */
+/** Workspace launcher tiles (role-gated by canAccess / member path). Titles only - heads know the role. */
 export const workspaceTiles = [
-  { id: 'portal', title: 'Member portal', detail: 'Live offers and my applications.', href: '/portal', roles: null },
-  { id: 'next-steps', title: 'My Next Steps', detail: 'Role checklist (navigation aid).', href: '/portal/next-steps', roles: null },
-  { id: 'notifications', title: 'Notifications', detail: 'In-portal updates for your account.', href: '/portal/notifications', roles: null },
-  { id: 'visa', title: 'Visa guidance', detail: 'Published CMA country notes.', href: '/portal/visa', roles: null },
-  { id: 'admin', title: 'Admin', detail: 'Members, offers, membership review.', href: '/portal/admin', portfolio: 'admin' as const },
-  { id: 'outgoing', title: 'Outgoing', detail: 'Host, travel and internship stages.', href: '/portal/outgoing', portfolio: 'outgoing' as const },
-  { id: 'incoming', title: 'Incoming', detail: 'Candidates, faculty offers, academics.', href: '/portal/incoming', portfolio: 'incoming' as const },
-  { id: 'faculty', title: 'Faculty', detail: 'Submit internal exchange placements.', href: '/portal/faculty', portfolio: 'faculty' as const },
-  { id: 'cma', title: 'CMA', detail: 'Consular visa guidance library.', href: '/portal/cma', portfolio: 'cma' as const },
-  { id: 'hr', title: 'HR', detail: 'Membership directory and open drives.', href: '/portal/hr', portfolio: 'hr' as const },
-  { id: 'president', title: 'President', detail: 'Read-only institutional overview.', href: '/portal/president', portfolio: 'president' as const },
-  { id: 'pr', title: 'Public Relations', detail: 'Media showcase posts.', href: '/portal/pr', portfolio: 'pr' as const },
-  { id: 'finance', title: 'Finance', detail: 'Stipend invoice register (records only).', href: '/portal/finance', portfolio: 'finance' as const },
-  { id: 'audit', title: 'Audit log', detail: 'Append-only action trail.', href: '/portal/admin/audit', portfolio: 'admin' as const },
-  { id: 'outbox', title: 'Email outbox', detail: 'Queued outbound messages.', href: '/portal/admin/outbox', portfolio: 'admin' as const },
+  { id: 'portal', title: 'Member portal', href: '/portal', roles: null },
+  { id: 'next-steps', title: 'My Next Steps', href: '/portal/next-steps', roles: null },
+  { id: 'notifications', title: 'Notifications', href: '/portal/notifications', roles: null },
+  { id: 'visa', title: 'Visa guidance', href: '/portal/visa', roles: null },
+  { id: 'admin', title: 'Admin', href: '/portal/admin', portfolio: 'admin' as const },
+  { id: 'outgoing', title: 'Outgoing', href: '/portal/outgoing', portfolio: 'outgoing' as const },
+  { id: 'incoming', title: 'Incoming', href: '/portal/incoming', portfolio: 'incoming' as const },
+  { id: 'cma', title: 'CMA', href: '/portal/cma', portfolio: 'cma' as const },
+  { id: 'hr', title: 'HR', href: '/portal/hr', portfolio: 'hr' as const },
+  { id: 'president', title: 'President', href: '/portal/president', portfolio: 'president' as const },
+  { id: 'pr', title: 'Public Relations', href: '/portal/pr', portfolio: 'pr' as const },
+  { id: 'finance', title: 'Finance', href: '/portal/finance', portfolio: 'finance' as const },
+  { id: 'audit', title: 'Audit log', href: '/portal/admin/audit', portfolio: 'admin' as const },
+  { id: 'outbox', title: 'Email outbox', href: '/portal/admin/outbox', portfolio: 'admin' as const },
+  { id: 'faculty', title: 'Faculty', href: '/portal/faculty', portfolio: 'faculty' as const, kind: 'faculty' as const },
 ] as const;
 
 export type EoiInput = { name: string; registerNumber: string; division: string; note: string };

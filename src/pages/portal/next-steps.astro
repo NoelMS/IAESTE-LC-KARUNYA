@@ -13,27 +13,26 @@ const steps = nextStepsFor(member.role);
   <PageIntro
     label="Guidance"
     title="What should I <br />do next?"
-    lede="A concise checklist for your current role. This is a navigation aid, not evidence of approval or task completion."
+    lede="Short checklist for your role. Navigation aid only, not proof of completion."
   >
     <PortalNav />
   </PageIntro>
 
   <section class="container section-tight stack">
     <p class="label">Your workspace · {member.role}</p>
-    <ol class="steps">
+    <ol class="rows steps">
       {steps.map((s, i) => (
-        <li class="step">
+        <li class="action-row step">
           <span class="index">{String(i + 1).padStart(2, '0')}</span>
           <div class="what">
             <strong>{s.title}</strong>
-            <p class="muted">{s.detail}</p>
-            <a class="link" href={s.href}>Open →</a>
           </div>
+          <span class="act"><a class="btn" href={s.href} aria-label={`Open: ${s.title}`}>Open <span class="arrow" aria-hidden="true">→</span></a></span>
         </li>
       ))}
     </ol>
     <p class="muted notice">
-      Each destination applies the portal’s normal authorization and workflow requirements. For multiple desks, use
+      Each destination applies the portal’s normal authorization and workflow requirements. For multiple desks, use{' '}
       <a class="link" href="/portal/workspace">Workspace</a>.
     </p>
   </section>
@@ -41,8 +40,9 @@ const steps = nextStepsFor(member.role);
 
 <style>
   .stack { display: flex; flex-direction: column; gap: var(--s-5); }
-  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-4); }
-  .step { display: grid; grid-template-columns: auto 1fr; gap: var(--s-4); align-items: start; }
-  .index { font-variant-numeric: tabular-nums; color: var(--muted, #666); }
-  .what p { margin: 0.25rem 0 0.5rem; }
+  .steps { list-style: none; margin-block: 0; padding: 0; }
+  /* Number | text | Open column, same right-hand button line as the desks list. */
+  .step { grid-template-columns: 3rem minmax(0, 1fr) 11rem; }
+  @media (max-width: 40rem) { .step { grid-template-columns: 2rem minmax(0, 1fr) 7.5rem; } }
+  .index { align-self: center; font-variant-numeric: tabular-nums; color: var(--muted, #666); }
 </style>

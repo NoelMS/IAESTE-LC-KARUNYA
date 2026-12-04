@@ -3,22 +3,99 @@ export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
-import { db, writeAudit, type IncomingCandidate, type StipendRecord } from '../../lib/db';
-import { parseStipendStatus, stipendStatusLabel, stipendStatuses } from '../../lib/members';
+import { db, writeAudit, type IncomingCandidate, type PlacementFee, type StipendRecord } from '../../lib/db';
+import {
+  parsePlacementDocType,
+  parsePlacementFeeStatus,
+  parseStipendStatus,
+  placementDocTypeLabel,
+  placementDocTypes,
+  placementFeeStatusLabel,
+  placementFeeStatuses,
+  stipendStatusLabel,
+  stipendStatuses,
+} from '../../lib/members';
 
 const me = Astro.locals.member!;
 const messages: Record<string, string> = {
   saved: 'Stipend record saved.',
   deleted: 'Record deleted.',
+  'fee-saved': 'Placement fee record saved.',
+  'fee-deleted': 'Placement fee record deleted.',
 };
 const errors: string[] = [];
 const values = { candidate_id: '', period: '', amount: '', note: '', status: 'draft' };
+const feeValues = {
+  student_name: '',
+  email: '',
+  offer_number: '',
+  doc_type: 'pfa',
+  internship_mode: 'on-site',
+  status: 'requested',
+  note: '',
+};
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
   const get = (k: string, max = 200) => String(form.get(k) ?? '').trim().slice(0, max);
   const intent = String(form.get('intent') ?? '');
   const id = get('id', 36);
+  const ip = Astro.request.headers.get('cf-connecting-ip') ?? '';
+
+  if (intent === 'fee-save') {
+    feeValues.student_name = get('student_name', 100);
+    feeValues.email = get('email', 200).toLowerCase();
+    feeValues.offer_number = get('offer_number', 40).toUpperCase();
+    feeValues.doc_type = parsePlacementDocType(get('doc_type', 20)) ?? 'pfa';
+    feeValues.internship_mode = get('internship_mode', 20) === 'remote' ? 'remote' : 'on-site';
+    feeValues.status = parsePlacementFeeStatus(get('status', 20)) ?? 'requested';
+    feeValues.note = get('note', 400);
+    if (feeValues.student_name.length < 2) errors.push('Enter the student name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(feeValues.email)) errors.push('Enter a valid email.');
+    if (!errors.length) {
+      const rid = id || crypto.randomUUID();
+      await db()
+        .prepare(
+          `INSERT INTO placement_fees (id, student_name, email, offer_number, doc_type, internship_mode, status, note, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+           ON CONFLICT(id) DO UPDATE SET
+             student_name = excluded.student_name,
+             email = excluded.email,
+             offer_number = excluded.offer_number,
+             doc_type = excluded.doc_type,
+             internship_mode = excluded.internship_mode,
+             status = excluded.status,
+             note = excluded.note,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(
+          rid,
+          feeValues.student_name,
+          feeValues.email,
+          feeValues.offer_number,
+          feeValues.doc_type,
+          feeValues.internship_mode,
+          feeValues.status,
+          feeValues.note,
+        )
+        .run();
+      await writeAudit({
+        actorEmail: me.email,
+        actorName: me.name,
+        action: 'placement_fee_saved',
+        entity: rid,
+        detail: `${feeValues.offer_number} · ${feeValues.doc_type} · ${feeValues.status}`,
+        ip,
+      });
+      return Astro.redirect('/portal/finance?msg=fee-saved#fees');
+    }
+  }
+
+  if (intent === 'fee-delete' && id) {
+    await db().prepare(`DELETE FROM placement_fees WHERE id = ?`).bind(id).run();
+    await writeAudit({ actorEmail: me.email, actorName: me.name, action: 'placement_fee_deleted', entity: id, ip });
+    return Astro.redirect('/portal/finance?msg=fee-deleted#fees');
+  }
 
   if (intent === 'save') {
     values.candidate_id = get('candidate_id', 36);
@@ -57,31 +134,26 @@ if (Astro.request.method === 'POST') {
         action: 'stipend_saved',
         entity: rid,
         detail: `${values.period} · ${values.status}`,
-        ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+        ip,
       });
-      return Astro.redirect('/portal/finance?msg=saved');
+      return Astro.redirect('/portal/finance?msg=saved#stipends');
     }
   }
 
   if (intent === 'delete' && id) {
     await db().prepare(`DELETE FROM stipend_records WHERE id = ?`).bind(id).run();
-    await writeAudit({
-      actorEmail: me.email,
-      actorName: me.name,
-      action: 'stipend_deleted',
-      entity: id,
-      ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
-    });
-    return Astro.redirect('/portal/finance?msg=deleted');
+    await writeAudit({ actorEmail: me.email, actorName: me.name, action: 'stipend_deleted', entity: id, ip });
+    return Astro.redirect('/portal/finance?msg=deleted#stipends');
   }
 }
 
 type StipendRow = StipendRecord & { full_name: string; email: string };
 let records: StipendRow[] = [];
+let fees: PlacementFee[] = [];
 let candidates: Pick<IncomingCandidate, 'id' | 'full_name' | 'email'>[] = [];
 let failed = false;
 try {
-  const [r, c] = await Promise.all([
+  const [r, c, f] = await Promise.all([
     db()
       .prepare(
         `SELECT s.*, i.full_name, i.email
@@ -93,9 +165,11 @@ try {
     db()
       .prepare(`SELECT id, full_name, email FROM inbound_candidates ORDER BY full_name`)
       .all<Pick<IncomingCandidate, 'id' | 'full_name' | 'email'>>(),
+    db().prepare(`SELECT * FROM placement_fees ORDER BY updated_at DESC`).all<PlacementFee>(),
   ]);
   records = r.results;
   candidates = c.results;
+  fees = f.results;
 } catch (e) {
   console.error(e);
   failed = true;
@@ -110,36 +184,118 @@ if (editing && Astro.request.method !== 'POST') {
   values.note = editing.note;
   values.status = editing.status;
 }
+const feeEditId = Astro.url.searchParams.get('fee') ?? '';
+const feeEditing = fees.find((f) => f.id === feeEditId);
+if (feeEditing && Astro.request.method !== 'POST') {
+  feeValues.student_name = feeEditing.student_name;
+  feeValues.email = feeEditing.email;
+  feeValues.offer_number = feeEditing.offer_number;
+  feeValues.doc_type = feeEditing.doc_type;
+  feeValues.internship_mode = feeEditing.internship_mode;
+  feeValues.status = feeEditing.status;
+  feeValues.note = feeEditing.note;
+}
 const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 ---
 
 <Layout title="Finance">
   <PageIntro
     label="Portfolio"
-    title="Stipend <br />register."
-    lede="Record stipend invoices for Incoming candidates. No payment is transferred by this application — records and status only."
+    title="Finance <br />desk."
+    lede="Finance SOP: PFA / Covenant tracking for nominated students, then Incoming stipend invoices. No bank transfer in this app."
   >
     <PortalNav />
   </PageIntro>
 
   <section class="container section-tight stack">
     {msg && <p class="notice notice--ok" role="status">{msg}</p>}
-    {failed && <p class="notice notice--error" role="alert">Couldn’t load stipend records. Apply migration 0019 if needed.</p>}
-    <p class="notice">
-      Inbound confirms dates; faculty may mark attendance elsewhere. Finance reviews and records the invoice here. Super/Admin may print externally — this desk does not move money.
-    </p>
+    {failed && <p class="notice notice--error" role="alert">Could not load Finance data. Apply migration 0021 if needed.</p>}
+    {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
 
-    <details class="panel" open={errors.length > 0 || !!editId || records.length === 0}>
-      <summary class="h2">{editId ? 'Edit record' : 'Add stipend record'}</summary>
+    <p class="label" id="fees">Placement fees · PFA / Covenant ({fees.length})</p>
+    <p class="hint muted">Outgoing mails Finance after EP nomination. Track PFA (Exchange) or Covenant (Global) here through paid / refund.</p>
+    <details class="panel" open={!!feeEditId || fees.length === 0}>
+      <summary class="h2">{feeEditId ? 'Edit placement fee' : 'Add placement fee'}</summary>
+      <form class="form" method="post">
+        <input type="hidden" name="intent" value="fee-save" />
+        {feeEditId && <input type="hidden" name="id" value={feeEditId} />}
+        <div class="row">
+          <label class="field"><span>Student name</span><input name="student_name" required maxlength="100" value={feeValues.student_name} /></label>
+          <label class="field"><span>Email</span><input name="email" type="email" required maxlength="200" value={feeValues.email} /></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>Offer number</span><input name="offer_number" maxlength="40" value={feeValues.offer_number} /></label>
+          <label class="field">
+            <span>Document</span>
+            <select name="doc_type">
+              {placementDocTypes.map((t) => (
+                <option value={t} selected={t === feeValues.doc_type}>{placementDocTypeLabel(t)}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label class="field">
+            <span>Mode</span>
+            <select name="internship_mode">
+              <option value="on-site" selected={feeValues.internship_mode === 'on-site'}>On-site</option>
+              <option value="remote" selected={feeValues.internship_mode === 'remote'}>Remote</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Status</span>
+            <select name="status">
+              {placementFeeStatuses.map((s) => (
+                <option value={s} selected={s === feeValues.status}>{placementFeeStatusLabel(s)}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <label class="field"><span>Note</span><textarea name="note" rows="2" maxlength="400">{feeValues.note}</textarea></label>
+        <div class="send">
+          <button class="btn" type="submit">Save fee record</button>
+          {feeEditId && <a class="link" href="/portal/finance#fees">Cancel</a>}
+        </div>
+      </form>
+    </details>
+    {fees.length > 0 && (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Student</th><th>Offer</th><th>Doc</th><th>Mode</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {fees.map((f) => (
+              <tr>
+                <td><strong>{f.student_name}</strong><br /><span class="muted">{f.email}</span></td>
+                <td>{f.offer_number || '-'}</td>
+                <td>{placementDocTypeLabel(parsePlacementDocType(f.doc_type) ?? 'pfa')}</td>
+                <td>{f.internship_mode}</td>
+                <td>{placementFeeStatusLabel(parsePlacementFeeStatus(f.status) ?? 'requested')}</td>
+                <td class="actions">
+                  <a class="link" href={`/portal/finance?fee=${f.id}#fees`}>Edit</a>
+                  <form method="post" onsubmit="return confirm('Delete this fee record?');">
+                    <input type="hidden" name="intent" value="fee-delete" />
+                    <input type="hidden" name="id" value={f.id} />
+                    <button class="link muted" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    <p class="label" id="stipends">Incoming stipends ({records.length})</p>
+    <details class="panel" open={!!editId || (records.length === 0 && !failed)}>
+      <summary class="h2">{editId ? 'Edit stipend' : 'Add stipend record'}</summary>
       <form class="form" method="post">
         <input type="hidden" name="intent" value="save" />
         {editId && <input type="hidden" name="id" value={editId} />}
-        {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
         <div class="row">
           <label class="field">
             <span>Incoming candidate</span>
             <select name="candidate_id" required>
-              <option value="">—</option>
+              <option value="">-</option>
               {candidates.map((c) => (
                 <option value={c.id} selected={c.id === values.candidate_id}>{c.full_name} · {c.email}</option>
               ))}
@@ -161,15 +317,14 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
         <label class="field"><span>Note</span><textarea name="note" rows="2" maxlength="400">{values.note}</textarea></label>
         <div class="send">
           <button class="btn" type="submit">Save</button>
-          {editId && <a class="link" href="/portal/finance">Cancel</a>}
+          {editId && <a class="link" href="/portal/finance#stipends">Cancel</a>}
         </div>
       </form>
     </details>
 
-    <p class="label">Invoice register ({records.length})</p>
-    {candidates.length === 0 && !failed && <p class="muted">No Incoming candidates yet — add them on the Incoming desk first.</p>}
+    {candidates.length === 0 && !failed && <p class="muted">No Incoming candidates yet - add them on the Incoming desk first.</p>}
     {records.length === 0 && !failed ? (
-      <p class="notice">No stipend invoices have been issued yet.</p>
+      <p class="notice">No stipend invoices recorded yet.</p>
     ) : (
       <div class="table-wrap">
         <table>
@@ -179,17 +334,13 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
               const st = parseStipendStatus(r.status) ?? 'draft';
               return (
                 <tr>
-                  <td>
-                    <strong>{r.full_name}</strong>
-                    <br />
-                    <span class="muted">{r.email}</span>
-                  </td>
+                  <td><strong>{r.full_name}</strong><br /><span class="muted">{r.email}</span></td>
                   <td>{r.period}</td>
                   <td>₹{Number(r.amount).toLocaleString('en-IN')}</td>
                   <td>{stipendStatusLabel(st)}</td>
-                  <td class="muted">{r.note || '—'}</td>
+                  <td class="muted">{r.note || '-'}</td>
                   <td class="actions">
-                    <a class="link" href={`/portal/finance?edit=${r.id}`}>Edit</a>
+                    <a class="link" href={`/portal/finance?edit=${r.id}#stipends`}>Edit</a>
                     <form method="post" onsubmit="return confirm('Delete this record?');">
                       <input type="hidden" name="intent" value="delete" />
                       <input type="hidden" name="id" value={r.id} />
@@ -208,6 +359,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 
 <style>
   .stack { display: flex; flex-direction: column; gap: var(--s-5); }
+  .hint { margin: 0; font-size: var(--fs-sm); max-width: 56ch; }
   .form .row { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); }
   .field { display: flex; flex-direction: column; gap: 0.35rem; }
   .send { display: flex; gap: var(--s-4); align-items: center; }
@@ -216,4 +368,6 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
   th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
   .actions { display: flex; gap: var(--s-3); }
   button.link { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-decoration: underline; }
+  .panel { border: 1px solid var(--line); padding: var(--s-4); }
+  .panel summary { cursor: pointer; margin-bottom: var(--s-3); }
 </style>

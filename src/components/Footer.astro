@@ -1,15 +1,23 @@
 ---
 import Button from './Button.astro';
 import { nav, cta, site } from '../data/site';
+
+interface Props { compact?: boolean }
+/** compact: portal pages - same dark band, no marketing CTA, flush to content above. */
+const { compact = false } = Astro.props;
 ---
 
-<footer class="footer" data-theme="dark">
+<footer class:list={['footer', { compact }]} data-theme="dark">
   <div class="container">
-    <p class="label">What's next</p>
-    <h2 class="h1 headline" data-reveal="lines">Ready to work <br />across borders?</h2>
-    <Button href={cta.href} variant="light">{cta.label}</Button>
+    {!compact && (
+      <>
+        <p class="label">What's next</p>
+        <h2 class="h1 headline" data-reveal="lines">Ready to work <br />across borders?</h2>
+        <Button href={cta.href} variant="light">{cta.label}</Button>
+      </>
+    )}
 
-    <div class="cols">
+    <div class:list={['cols', { flush: compact }]}>
       <div>
         <img class="logo" src="/logo.png" alt={site.name} width="326" height="440" loading="lazy" />
         <address class="muted">{site.address}</address>
@@ -42,12 +50,14 @@ import { nav, cta, site } from '../data/site';
 
 <style>
   .footer { padding-block: clamp(4rem, 8vw, 7rem) var(--s-6); }
+  .footer.compact { padding-block: var(--s-7) var(--s-6); margin-top: var(--s-8); }
   .headline { margin: var(--s-4) 0 var(--s-6); max-width: 14ch; }
   .cols {
     display: grid; gap: var(--s-7) var(--s-5); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
     margin-top: var(--s-8); padding-top: var(--s-6); border-top: 1px solid var(--line);
     font-size: var(--fs-sm);
   }
+  .cols.flush { margin-top: 0; padding-top: 0; border-top: 0; }
   .cols ul { display: grid; gap: var(--s-2); margin-top: var(--s-4); }
   .logo { width: 5.5rem; height: auto; margin-bottom: var(--s-5); }
   address { font-style: normal; max-width: 28ch; }

@@ -164,6 +164,32 @@ export type StipendRecord = {
   updated_at: string;
 };
 
+export type PreferenceForm = {
+  id: string;
+  email: string;
+  name: string;
+  register_number: string;
+  preferences: string;
+  notes: string;
+  assigned_portfolio: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PlacementFee = {
+  id: string;
+  student_name: string;
+  email: string;
+  offer_number: string;
+  doc_type: string;
+  internship_mode: string;
+  status: string;
+  note: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type GalleryPhoto = {
   id: string;
   category: string;
