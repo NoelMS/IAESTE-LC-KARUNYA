@@ -8,3 +8,5 @@ graphify-out/
 .vercel/
 .wrangler/
 .dev.vars
+
+sops/_extracted/

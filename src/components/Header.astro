@@ -47,6 +47,7 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
     const btn = header.querySelector<HTMLButtonElement>('[data-menu-btn]')!;
     const menu = header.querySelector<HTMLElement>('#menu')!;
     const main = document.getElementById('main')!;
+    const drawerMq = matchMedia('(max-width: 74.99rem)');
     let ticking = false;
 
     // The header is always the light, frosted bar; scrolling only makes it more compact.
@@ -68,24 +69,38 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
       menu.inert = !open;
       main.inert = open;
       document.body.style.overflow = open ? 'hidden' : '';
-      if (open) menu.querySelector('a')?.focus();
+      if (open) {
+        menu.scrollTop = 0;
+        menu.querySelector('a')?.focus();
+      }
+    };
+    const onResize = () => {
+      onScroll();
+      if (header.classList.contains('menu-open') && !drawerMq.matches) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && header.classList.contains('menu-open')) { setOpen(false); btn.focus(); }
     };
     const onBtn = () => setOpen(!header.classList.contains('menu-open'));
+    const onMenuClick = (e: Event) => {
+      if ((e.target as HTMLElement | null)?.closest('a')) setOpen(false);
+    };
 
     addEventListener('scroll', onScroll, { passive: true });
-    addEventListener('resize', onScroll, { passive: true });
+    addEventListener('resize', onResize, { passive: true });
     addEventListener('keydown', onKey);
     btn.addEventListener('click', onBtn);
+    menu.addEventListener('click', onMenuClick);
     update();
 
     off = () => {
       removeEventListener('scroll', onScroll);
-      removeEventListener('resize', onScroll);
+      removeEventListener('resize', onResize);
       removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
+      btn.removeEventListener('click', onBtn);
+      menu.removeEventListener('click', onMenuClick);
+      clearTimeout(settle);
+      setOpen(false);
     };
   }
 
@@ -121,7 +136,8 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
     animation: grow linear both; animation-timeline: scroll(root);
   }
   .is-compact .bar { height: 3.75rem; }
-  .menu-open .bar::before { opacity: 0; }
+  .menu-open .bar::before { opacity: 1; background: var(--ink); backdrop-filter: none; border-bottom: 1px solid var(--line-ink); }
+  .menu-open .bar::after { opacity: 0; }
 
   .brand { display: inline-flex; align-items: center; gap: var(--s-3); margin-right: auto; font-size: var(--fs-sm); letter-spacing: -0.01em; white-space: nowrap; flex-shrink: 0; }
   .brand b { font-weight: 650; letter-spacing: 0.02em; }
@@ -146,8 +162,12 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
 
   .menu {
     position: fixed; inset: 0; z-index: 1;
-    padding-top: calc(var(--header-h) + var(--s-6)); padding-bottom: var(--s-7);
-    overflow-y: auto; overscroll-behavior: contain;
+    height: 100dvh; max-height: 100dvh;
+    padding-top: calc(var(--header-h) + var(--s-6));
+    padding-bottom: calc(var(--s-7) + env(safe-area-inset-bottom, 0px));
+    scroll-padding-top: var(--header-h);
+    overflow-x: hidden; overflow-y: auto;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
     visibility: hidden; clip-path: inset(0 0 100% 0);
     transition: clip-path var(--dur-slow) var(--ease-in-out), visibility 0s var(--dur-slow);
   }
@@ -164,6 +184,9 @@ const current = (href: string) => (path === href || path.startsWith(href + '/') 
   .menu a[aria-current='page'] { color: var(--muted); }
   .menu-foot { margin-top: var(--s-6); font-size: var(--fs-sm); }
 
+  @media (min-width: 75rem) {
+    .menu { display: none; }
+  }
   @media (max-width: 74.99rem) {
     .nav, .cta { display: none; }
     .menu-btn { display: inline-flex; }

@@ -22,7 +22,7 @@ try {
   <PageIntro
     label="Admin"
     title="Audit <br />log."
-    lede="Append-only trail of recorded portal actions. Newest 200 rows. Demonstration / operations records — not a full SIEM."
+    lede="Append-only trail of recorded portal actions. Newest 200 rows. Demonstration / operations records - not a full SIEM."
   >
     <PortalNav />
   </PageIntro>
@@ -42,14 +42,14 @@ try {
               <tr>
                 <td class="muted">{r.at.replace('T', ' ').replace('Z', '')}</td>
                 <td>
-                  <strong>{r.actor_name || '—'}</strong>
+                  <strong>{r.actor_name || '-'}</strong>
                   <br />
                   <span class="muted">{r.actor_email}</span>
                 </td>
                 <td>{r.action}</td>
-                <td>{r.entity || <span class="muted">—</span>}</td>
-                <td>{r.detail || <span class="muted">—</span>}</td>
-                <td class="muted">{r.ip || '—'}</td>
+                <td>{r.entity || <span class="muted">-</span>}</td>
+                <td>{r.detail || <span class="muted">-</span>}</td>
+                <td class="muted">{r.ip || '-'}</td>
               </tr>
             ))}
           </tbody>

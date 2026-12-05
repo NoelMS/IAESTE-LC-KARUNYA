@@ -6,10 +6,11 @@ import PortalNav from '../../../components/PortalNav.astro';
 import { applicationsToday, dailyApplicationCap, db, esc, files, fmtDate, fmtDeadline, isUnique, storageCap, storageUsed, todayIST, weeks, type Offer } from '../../../lib/db';
 import { docKind, marksheetKind, maxLinksText, maxUpload, mime, parseLinks, type Kind } from '../../../lib/files';
 import { applyLimit } from '../../../lib/limit';
-import { checkApplicant, offerVisibleTo } from '../../../lib/members';
+import { canApplyOffers, checkApplicant, home, offerVisibleTo } from '../../../lib/members';
 import { getClientIp } from '../../../lib/platform';
 
 const member = Astro.locals.member!;
+if (!canApplyOffers(member.role)) return Astro.redirect(home(member.role));
 const { id = '' } = Astro.params;
 if (!/^[0-9a-f-]{36}$/i.test(id)) return Astro.rewrite('/404');
 const offer = await db().prepare('SELECT * FROM offers WHERE id = ?').bind(id).first<Offer>();

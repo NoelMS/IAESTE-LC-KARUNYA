@@ -10,6 +10,8 @@ import {
   closesAt,
   encodeDivisions,
   canAccess,
+  canApplyOffers,
+  desks,
   exclusiveNominate,
   fmtTime,
   checkAttendanceSession,
@@ -123,6 +125,12 @@ assert.equal(canAccess('member', 'incoming'), false);
 assert.equal(canAccess('faculty', 'faculty'), true);
 assert.equal(canAccess('faculty', 'incoming'), false);
 assert.equal(canAccess('admin', 'faculty'), false);
+assert.ok(desks.includes('faculty'));
+assert.ok(!desks.includes('member' as never));
+assert.equal(canApplyOffers('member'), true);
+assert.equal(canApplyOffers('admin'), false);
+assert.equal(canApplyOffers('faculty'), false);
+assert.equal(canApplyOffers('super'), false);
 assert.equal(canAccess('president', 'president'), true);
 assert.equal(canAccess('admin', 'president'), false);
 assert.equal(canAccess('pr', 'pr'), true);
@@ -155,7 +163,7 @@ assert.equal(checkAttendanceSession({ sessionDate: '2026-06-01', present: '1', n
 assert.ok(checkAttendanceSession({ sessionDate: 'bad', present: '0', note: '' }).errors.length >= 1);
 assert.equal(parseIncomingStage('active'), 'active');
 assert.equal(parseIncomingStage('nope'), null);
-assert.equal(incomingStageLabel('registered'), 'Registered');
+assert.equal(incomingStageLabel('registered'), 'Nomination received');
 assert.equal(incomingStages.length, 8);
 assert.equal(
   checkIncomingCandidate({
@@ -281,11 +289,11 @@ assert.deepEqual(
 assert.deepEqual(exclusiveNominate([{ id: 'a', status: 'submitted' }], 'missing'), []);
 assert.equal(parseHostStage('accepted_by_host'), 'accepted_by_host');
 assert.equal(parseHostStage('nope'), null);
-assert.equal(hostStageLabel('documents_pending'), 'Documents pending');
+assert.equal(hostStageLabel('documents_pending'), 'Nomination documents');
 assert.equal(hostStages.length, 6);
 assert.equal(parseTravelStage('cleared'), 'cleared');
 assert.equal(parseTravelStage('nope'), null);
-assert.equal(travelStageLabel('preparing_documents'), 'Preparing documents');
+assert.equal(travelStageLabel('preparing_documents'), 'Tickets & insurance');
 assert.equal(travelStages.length, 4);
 assert.equal(travelStageForHost('accepted_by_host', ''), 'preparing_documents');
 assert.equal(travelStageForHost('accepted_by_host', 'evidence_reviewed'), 'evidence_reviewed');

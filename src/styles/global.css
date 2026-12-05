@@ -122,6 +122,24 @@ p { text-wrap: pretty; }
 /* Ruled rows (lists, FAQs, team) */
 .rows { border-top: 1px solid var(--line); }
 .rows > * { padding-block: var(--s-5); border-bottom: 1px solid var(--line); }
+/* Portal pages: last content sits closer to the dark footer band. */
+main:has(.portal-nav) > .section-tight:last-of-type,
+main:has(.portal-nav) > .container.section-tight:last-of-type { padding-bottom: var(--s-6); }
+/* Title on the left, action in a fixed right column so every button shares one vertical line. */
+.action-row { display: grid; grid-template-columns: minmax(0, 1fr) 11rem; align-items: stretch; }
+.action-row .what { display: grid; gap: 0.2rem; align-content: center; padding-right: var(--s-6); }
+.action-row .act {
+  display: flex; align-items: center; justify-content: center;
+  margin-block: calc(var(--s-5) * -1);
+  border-left: 1px solid var(--line);
+  padding-inline: var(--s-5);
+}
+@media (max-width: 40rem) {
+  .action-row { grid-template-columns: minmax(0, 1fr) 7.5rem; }
+  .action-row .what { padding-right: var(--s-3); }
+  .action-row .act { padding-inline: var(--s-2); }
+  .action-row .btn { padding-inline: var(--s-4); }
+}
 
 /* ─── Type ───────────────────────────────────────────── */
 .label {

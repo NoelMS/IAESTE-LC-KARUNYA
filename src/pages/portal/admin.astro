@@ -504,7 +504,7 @@ const zipJob = (o: Offer, list: Application[]) =>
 ---
 
 <Layout title="Admin portfolio">
-  <PageIntro label="Portfolio" title="Admin <br />workspace." lede="Release offers, rank applicants, nominate exactly one per offer, then download the Excel sheet and delete the offer to free space.">
+  <PageIntro label="Portfolio" title="Admin <br />workspace." lede="ADMIN SOP: Offer Release (screen, nominate to NC), Membership Drive, then Excel export. Offer Generation for faculty stays with Incoming campaigns.">
     <PortalNav />
   </PageIntro>
 
@@ -622,7 +622,7 @@ const zipJob = (o: Offer, list: Application[]) =>
                                   min="1"
                                   max="999"
                                   inputmode="numeric"
-                                  placeholder="—"
+                                  placeholder="-"
                                   value={a.rank ?? ''}
                                   onchange="this.form.submit()"
                                 />
@@ -634,8 +634,8 @@ const zipJob = (o: Offer, list: Application[]) =>
                               <a class="link" href={`mailto:${a.email}`}>{a.email}</a>
                               {a.phone && <a class="link" href={`tel:${a.phone}`}>{a.phone}</a>}
                             </td>
-                            <td>{a.attendance != null ? `${a.attendance}%` : <span class="muted">—</span>}</td>
-                            <td>{a.passport_expiry ? <>{a.nationality}<br /><span class="muted">Valid to {fmtDate(a.passport_expiry)}</span></> : <span class="muted">—</span>}</td>
+                            <td>{a.attendance != null ? `${a.attendance}%` : <span class="muted">-</span>}</td>
+                            <td>{a.passport_expiry ? <>{a.nationality}<br /><span class="muted">Valid to {fmtDate(a.passport_expiry)}</span></> : <span class="muted">-</span>}</td>
                             <td>{fmtDate(a.created_at.slice(0, 10))}</td>
                             <td class="docs">
                               <a class="link" href={`/portal/admin/file?id=${a.id}&doc=factsheet`}>Factsheet ↓</a>
@@ -645,7 +645,7 @@ const zipJob = (o: Offer, list: Application[]) =>
                             <td class="proof">
                               {a.links ? a.links.split('\n').map((l) => (
                                 <a class="link" href={l} target="_blank" rel="noopener noreferrer nofollow">{new URL(l).hostname.replace(/^www\./, '')} ↗</a>
-                              )) : <span class="muted">—</span>}
+                              )) : <span class="muted">-</span>}
                             </td>
                             <td>
                               <form method="post" class="status-form">
@@ -692,7 +692,7 @@ const zipJob = (o: Offer, list: Application[]) =>
   </section>
 
   <section class="container stack section-tight" id="membership" aria-labelledby="membership-title">
-    <p class="label" id="membership-title">Membership drive ({drives.length})</p>
+    <p class="label" id="membership-title">Membership drive ({drives.length}) · In-Station ₹3,000 / Outstation ₹3,500</p>
     <p class="muted note">Publish a join window. Non-members who sign in with Google go to <a class="link" href="/portal/join">/portal/join</a>. Approving an EoI adds them to Members.</p>
 
     <details class="panel" open={drives.length === 0 || !!driveEditId || driveErrors.length > 0}>
@@ -706,7 +706,7 @@ const zipJob = (o: Offer, list: Application[]) =>
           <label class="field"><span>Opens (optional, India)</span><input name="opens_at" type="datetime-local" value={driveValues.opens_at} /></label>
           <label class="field"><span>Closes (optional, India)</span><input name="closes_at" type="datetime-local" value={driveValues.closes_at} /></label>
         </div>
-        <label class="field"><span>Fee note</span><textarea name="fee_note" maxlength="400" rows="2" placeholder="Pay ₹… to … and keep the receipt.">{driveValues.fee_note}</textarea></label>
+        <label class="field"><span>Fee note</span><textarea name="fee_note" maxlength="400" rows="2" placeholder="In-Station ₹3,000 / Outstation ₹3,500 via EduServe. Keep the receipt.">{driveValues.fee_note}</textarea></label>
         <label class="field"><span>Instructions</span><textarea name="instructions" maxlength="2000" rows="3">{driveValues.instructions}</textarea></label>
         <label class="check"><input type="checkbox" name="published" value="1" checked={driveValues.published === '1'} /> Published (open for EoIs when in window)</label>
         <div class="send">
@@ -759,7 +759,7 @@ const zipJob = (o: Offer, list: Application[]) =>
                   <br />
                   <a class="link" href={`mailto:${e.email}`}>{e.email}</a>
                   <br />
-                  <span class="muted">{e.register_number || '—'} · {e.division || 'No division'}</span>
+                  <span class="muted">{e.register_number || '-'} · {e.division || 'No division'}</span>
                   {e.note && <><br /><span class="muted">{e.note}</span></>}
                 </td>
                 <td class="muted">{drives.find((d) => d.id === e.drive_id)?.title ?? e.drive_id}</td>
@@ -806,7 +806,7 @@ const zipJob = (o: Offer, list: Application[]) =>
         <label class="field">
           <span>Division (optional)</span>
           <select name="division">
-            <option value="">—</option>
+            <option value="">-</option>
             {karunyaDivisions.map((d) => <option value={d}>{d}</option>)}
           </select>
         </label>
@@ -828,7 +828,7 @@ const zipJob = (o: Offer, list: Application[]) =>
                 <tr>
                   <td>{m.name}</td>
                   <td>{m.email}</td>
-                  <td>{m.register_number || <span class="muted">—</span>}</td>
+                  <td>{m.register_number || <span class="muted">-</span>}</td>
                   <td>
                     {locked ? (
                       <span class="muted">{m.role}{m.email === me.email ? ' (you)' : ''} · {m.division || 'no division'}</span>

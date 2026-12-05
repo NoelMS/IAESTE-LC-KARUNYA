@@ -3,8 +3,16 @@ export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
-import { db, files, fmtBytes, isUnique, storageCap, storageUsed, type VisaGuide } from '../../lib/db';
-import { normalizeCountry } from '../../lib/members';
+import { db, files, fmtBytes, isUnique, storageCap, storageUsed, type IncomingCandidate, type VisaGuide } from '../../lib/db';
+import {
+  hostStageLabel,
+  incomingStageLabel,
+  normalizeCountry,
+  parseHostStage,
+  parseIncomingStage,
+  parseTravelStage,
+  travelStageLabel,
+} from '../../lib/members';
 
 const messages: Record<string, string> = {
   saved: 'Visa guide saved.',
@@ -69,7 +77,7 @@ if (Astro.request.method === 'POST') {
           )
           .bind(id, country, title, body, key, size, published)
           .run();
-        // Country uniqueness is separate UNIQUE — map conflict
+        // Country uniqueness is separate UNIQUE - map conflict
         if (old?.pdf_key && !key) await files().delete(old.pdf_key);
         return Astro.redirect('/portal/cma?msg=saved');
       } catch (e) {
@@ -101,11 +109,43 @@ if (Astro.request.method === 'POST') {
   }
 }
 
+type OutMobility = {
+  name: string;
+  email: string;
+  offer_number: string;
+  country: string;
+  host_stage: string;
+  travel_stage: string;
+};
 let guides: VisaGuide[] = [];
+let outbound: OutMobility[] = [];
+let inbound: IncomingCandidate[] = [];
 let failed = false;
 try {
-  const { results } = await db().prepare('SELECT * FROM visa_guides ORDER BY country COLLATE NOCASE').all<VisaGuide>();
-  guides = results;
+  const [g, o, i] = await Promise.all([
+    db().prepare('SELECT * FROM visa_guides ORDER BY country COLLATE NOCASE').all<VisaGuide>(),
+    db()
+      .prepare(
+        `SELECT a.name, a.email, o.offer_number, o.country, a.host_stage, a.travel_stage
+         FROM applications a
+         JOIN offers o ON o.id = a.offer_id
+         WHERE a.status = 'nominated'
+         ORDER BY a.created_at DESC
+         LIMIT 80`,
+      )
+      .all<OutMobility>(),
+    db()
+      .prepare(
+        `SELECT * FROM inbound_candidates
+         WHERE stage NOT IN ('withdrawn', 'not_accepted', 'completed')
+         ORDER BY updated_at DESC
+         LIMIT 80`,
+      )
+      .all<IncomingCandidate>(),
+  ]);
+  guides = g.results;
+  outbound = o.results;
+  inbound = i.results;
 } catch (e) {
   console.error(e);
   failed = true;
@@ -125,16 +165,58 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 <Layout title="CMA portfolio">
   <PageIntro
     label="Portfolio"
-    title="CMA <br />workspace."
-    lede="Visa guidance library. Publish per-country instructions for students. This does not clear anyone for travel — Outgoing still owns pre-departure."
+    title="Corporate / CMA <br />desk."
+    lede="CMA SOP: mobility tracker for accepted / nominated students, plus the country visa library. Corporate company scraping stays in the team sheet for now."
   >
     <PortalNav />
   </PageIntro>
 
   <section class="container stack section-tight">
     {msg && <p class="notice notice--ok" role="status">{msg}</p>}
-    {failed && <p class="notice notice--error" role="alert">Couldn't load visa guides. Apply migration 0013 if this is a new column set.</p>}
+    {failed && <p class="notice notice--error" role="alert">Could not load CMA data. Apply migrations through 0021 if needed.</p>}
 
+    <p class="label">Mobility tracker · Outgoing nominated ({outbound.length})</p>
+    {outbound.length === 0 ? (
+      <p class="muted">No nominated outgoing students yet.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Student</th><th>Offer</th><th>Nomination</th><th>Pre-departure</th></tr></thead>
+          <tbody>
+            {outbound.map((r) => (
+              <tr>
+                <td><strong>{r.name}</strong><br /><span class="muted">{r.email}</span></td>
+                <td>{r.offer_number}<br /><span class="muted">{r.country}</span></td>
+                <td>{hostStageLabel(parseHostStage(r.host_stage) ?? 'documents_pending')}</td>
+                <td>{parseTravelStage(r.travel_stage) ? travelStageLabel(parseTravelStage(r.travel_stage)!) : '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    <p class="label">Mobility tracker · Incoming active ({inbound.length})</p>
+    {inbound.length === 0 ? (
+      <p class="muted">No active incoming candidates.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Intern</th><th>Nationality</th><th>Stage</th></tr></thead>
+          <tbody>
+            {inbound.map((r) => (
+              <tr>
+                <td><strong>{r.full_name}</strong><br /><span class="muted">{r.email}</span></td>
+                <td>{r.nationality || '-'}</td>
+                <td>{incomingStageLabel(parseIncomingStage(r.stage) ?? 'registered')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    <p class="label">Visa database</p>
     <details class="panel" open={errors.length > 0 || !!editId || guides.length === 0}>
       <summary class="h2">{editId ? 'Edit visa guide' : 'Add visa guide'}</summary>
       <form class="form" method="post" enctype="multipart/form-data">
@@ -183,7 +265,7 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
                 <td>
                   {g.pdf_key
                     ? <a class="link" href={`/portal/cma/pdf?id=${g.id}`} target="_blank" rel="noopener">PDF ↓ ({fmtBytes(g.bytes)})</a>
-                    : <span class="muted">—</span>}
+                    : <span class="muted">-</span>}
                 </td>
                 <td class="actions">
                   <a class="link" href={`/portal/cma?edit=${g.id}`}>Edit</a>

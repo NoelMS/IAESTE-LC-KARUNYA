@@ -8,7 +8,7 @@ const next = safeNext(Astro.url.searchParams.get('next'));
 if (Astro.locals.member) return Astro.redirect(next ?? home(Astro.locals.member.role));
 
 const errors: Record<string, string> = {
-  notmember: "This Karunya account isn't on the members list yet. If a membership drive is open, sign in again to submit an EoI — or ask Admin to add your email.",
+  notmember: "This Karunya account isn't on the members list yet. If a membership drive is open, sign in again to submit an EoI - or ask Admin to add your email.",
   domain: `Please sign in with your @${domain} Google account.`,
   state: 'Your sign-in took too long or was opened in another tab. Please try again.',
   failed: "Google sign-in didn't complete. Please try again.",

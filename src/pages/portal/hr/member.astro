@@ -1,0 +1,110 @@
+---
+export const prerender = false;
+import Layout from '../../../layouts/Layout.astro';
+import PageIntro from '../../../components/PageIntro.astro';
+import PortalNav from '../../../components/PortalNav.astro';
+import { db, type PreferenceForm } from '../../../lib/db';
+import { isCoordinatorRole, parsePreferenceStatus, preferenceStatusLabel, type Member } from '../../../lib/members';
+
+const email = (Astro.url.searchParams.get('email') ?? '').trim().toLowerCase();
+if (!email) return Astro.redirect('/portal/hr');
+
+type AuditRow = { action: string; entity: string; detail: string; created_at: string; actor_email: string };
+
+let person: Member | null = null;
+let pref: PreferenceForm | null = null;
+let history: AuditRow[] = [];
+let failed = false;
+try {
+  person = await db().prepare(`SELECT * FROM members WHERE email = ?`).bind(email).first<Member>();
+  pref = await db().prepare(`SELECT * FROM preference_forms WHERE email = ?`).bind(email).first<PreferenceForm>();
+  history = (
+    await db()
+      .prepare(
+        `SELECT action, entity, detail, created_at, actor_email
+         FROM audit_log
+         WHERE entity = ? OR detail LIKE ?
+         ORDER BY created_at DESC
+         LIMIT 40`,
+      )
+      .bind(email, `%${email}%`)
+      .all<AuditRow>()
+  ).results;
+} catch (err) {
+  console.error(err);
+  failed = true;
+}
+
+if (!failed && !person && !pref) return Astro.rewrite('/404');
+const titleName = (person?.name || pref?.name || 'Profile').replace(/[&<>"']/g, '');
+---
+
+<Layout title={`${titleName} · HR`}>
+  <PageIntro label="HR" title={`${titleName} <br />profile.`} lede="Roster details, preference form answers, and audit trail (IR HR SOP).">
+    <PortalNav />
+  </PageIntro>
+
+  <section class="container section-tight stack">
+    {failed && <p class="notice notice--error" role="alert">Could not load this profile.</p>}
+    <p><a class="link" href="/portal/hr">← IR HR desk</a></p>
+
+    {person && (
+      <>
+        <p class="label">Roster</p>
+        <dl class="facts">
+          <div><dt class="muted">Email</dt><dd>{person.email}</dd></div>
+          <div><dt class="muted">Register</dt><dd>{person.register_number || '-'}</dd></div>
+          <div><dt class="muted">Division</dt><dd>{person.division || '-'}</dd></div>
+          <div><dt class="muted">Current desk</dt><dd>{person.role}{isCoordinatorRole(person.role) ? '' : ' (member)'}</dd></div>
+          <div><dt class="muted">On roster since</dt><dd>{person.created_at.slice(0, 10)}</dd></div>
+        </dl>
+      </>
+    )}
+
+    <p class="label">Preference form</p>
+    {pref ? (
+      <dl class="facts">
+        <div><dt class="muted">Status</dt><dd>{preferenceStatusLabel(parsePreferenceStatus(pref.status) ?? 'submitted')}</dd></div>
+        <div><dt class="muted">Preferences</dt><dd>{pref.preferences}</dd></div>
+        <div><dt class="muted">Assigned portfolio</dt><dd>{pref.assigned_portfolio || '-'}</dd></div>
+        <div><dt class="muted">Notes</dt><dd>{pref.notes || '-'}</dd></div>
+        <div><dt class="muted">Updated</dt><dd>{pref.updated_at.replace('T', ' ').slice(0, 16)}</dd></div>
+      </dl>
+    ) : (
+      <p class="muted notice">No preference form saved for this email yet.</p>
+    )}
+
+    <p class="label">Recorded activity ({history.length})</p>
+    {history.length === 0 ? (
+      <p class="muted">No audit rows mention this person yet.</p>
+    ) : (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>When</th><th>Action</th><th>Detail</th><th>By</th></tr></thead>
+          <tbody>
+            {history.map((h) => (
+              <tr>
+                <td class="muted">{h.created_at.replace('T', ' ').slice(0, 16)}</td>
+                <td>{h.action}</td>
+                <td>{h.detail || h.entity || '-'}</td>
+                <td class="muted">{h.actor_email}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Layout>
+
+<style>
+  .stack { display: flex; flex-direction: column; gap: var(--s-5); }
+  .facts { display: grid; gap: var(--s-4); margin: 0; }
+  @media (min-width: 40rem) { .facts { grid-template-columns: 1fr 1fr; } }
+  .facts div { display: grid; gap: 0.2rem; }
+  dt { font-size: var(--fs-xs); letter-spacing: 0.12em; text-transform: uppercase; }
+  dd { margin: 0; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
+</style>

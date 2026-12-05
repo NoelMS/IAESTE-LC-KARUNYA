@@ -13,7 +13,7 @@ const messages: Record<string, string> = {
   saved: 'Post saved.',
   deleted: 'Post deleted.',
   'photo-saved': 'Gallery photo saved. Publish to show it on /gallery.',
-  'photo-published': 'Gallery photo published — it appears on /gallery.',
+  'photo-published': 'Gallery photo published - it appears on /gallery.',
   'photo-deleted': 'Gallery photo deleted.',
 };
 const errors: string[] = [];
@@ -275,7 +275,7 @@ const published = posts.filter((p) => p.status === 'published');
         {photoEditId && photoEditing && (
           <p class="muted">
             <img class="thumb" src={`/portal/pr/img/${photoEditing.id}`} alt="" />
-            {photoEditing.published === 1 ? 'Live on /gallery.' : 'Draft — publish to show on /gallery.'}
+            {photoEditing.published === 1 ? 'Live on /gallery.' : 'Draft - publish to show on /gallery.'}
           </p>
         )}
         <label class="check"><input type="checkbox" name="published" value="1" checked={photoValues.published === '1'} /> Publish on /gallery now</label>
@@ -288,7 +288,7 @@ const published = posts.filter((p) => p.status === 'published');
 
     <p class="label">Gallery photos ({gallery.length})</p>
     {gallery.length === 0 && !galleryFailed ? (
-      <p class="notice">No CMS gallery photos yet. Upload one above — pick Outgoing, Incoming, Events or Culture.</p>
+      <p class="notice">No CMS gallery photos yet. Upload one above - pick Outgoing, Incoming, Events or Culture.</p>
     ) : (
       <div class="table-wrap">
         <table>
@@ -299,7 +299,7 @@ const published = posts.filter((p) => p.status === 'published');
                 <td>
                   <strong>{g.title}</strong>
                   <br />
-                  <span class="muted">{g.place || '—'} · {g.year} · {fmtBytes(g.bytes)}</span>
+                  <span class="muted">{g.place || '-'} · {g.year} · {fmtBytes(g.bytes)}</span>
                 </td>
                 <td>{g.category}</td>
                 <td>{g.published === 1 ? 'Published' : 'Draft'}</td>

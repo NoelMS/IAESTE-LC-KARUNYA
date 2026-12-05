@@ -149,9 +149,9 @@ const canSubmitNew = openCampaigns.length > 0;
 
 <Layout title="Faculty portfolio">
   <PageIntro
-    label="Portfolio"
+    label="Faculty"
     title="Faculty <br />workspace."
-    lede="Submit internal exchange placements while a faculty campaign is open. Ready for AGC is set by Incoming — not from this page."
+    lede="Submit internal exchange placements while a faculty campaign is open. Ready for AGC is set by Incoming - not from this page."
   >
     <PortalNav />
   </PageIntro>
@@ -173,7 +173,7 @@ const canSubmitNew = openCampaigns.length > 0;
         <label class="field">
           <span>Campaign</span>
           <select name="campaign_id" required disabled={!canSubmitNew && !editId}>
-            <option value="">—</option>
+            <option value="">-</option>
             {(editId ? campaigns : openCampaigns).map((c) => (
               <option value={c.id} selected={c.id === values.campaign_id}>
                 {c.title} · {c.academic_year}{isCampaignOpenNow(c) ? ' · open' : ''}
@@ -192,11 +192,11 @@ const canSubmitNew = openCampaigns.length > 0;
           <label class="field">
             <span>Division</span>
             <select name="division">
-              <option value="">—</option>
+              <option value="">-</option>
               {karunyaDivisions.map((d) => <option value={d} selected={d === values.division}>{d}</option>)}
             </select>
           </label>
-          <label class="field"><span>Slots (1–20)</span><input name="slots" type="number" min="1" max="20" required value={values.slots} /></label>
+          <label class="field"><span>Slots (1-20)</span><input name="slots" type="number" min="1" max="20" required value={values.slots} /></label>
         </div>
         <label class="field"><span>Research / notes</span><textarea name="research" maxlength="400" rows="3">{values.research}</textarea></label>
         <label class="field">
@@ -233,7 +233,7 @@ const canSubmitNew = openCampaigns.length > 0;
                     <span class="muted">{o.supervisor} · {o.slots} slot{o.slots === 1 ? '' : 's'}</span>
                     {o.research && <><br /><span class="muted">{o.research}</span></>}
                   </td>
-                  <td>{o.division || <span class="muted">—</span>}</td>
+                  <td>{o.division || <span class="muted">-</span>}</td>
                   <td>{facultyOfferStatusLabel(status)}</td>
                   <td>{fmtDate(o.updated_at.slice(0, 10))}</td>
                   <td>

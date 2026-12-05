@@ -3,55 +3,209 @@ export const prerender = false;
 import Layout from '../../layouts/Layout.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import PortalNav from '../../components/PortalNav.astro';
-import { db, type MembershipDrive, type MembershipEoi } from '../../lib/db';
-import { eoiStatusLabel, isDriveOpenNow, parseEoiStatus, type Member } from '../../lib/members';
+import { db, writeAudit, type PreferenceForm } from '../../lib/db';
+import {
+  assignablePortfolioLabel,
+  assignablePortfolios,
+  isCoordinatorRole,
+  parseAssignablePortfolio,
+  parsePreferenceStatus,
+  preferenceStatusLabel,
+  roles,
+  type Member,
+  type Role,
+} from '../../lib/members';
+import { getClientIp } from '../../lib/platform';
+
+const me = Astro.locals.member!;
+const messages: Record<string, string> = {
+  saved: 'Preference form saved.',
+  assigned: 'Portfolio assigned (member role updated when they are on the roster).',
+  deleted: 'Preference form deleted.',
+};
+const errors: string[] = [];
+const values = { name: '', email: '', register_number: '', preferences: '', notes: '' };
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const get = (k: string, max = 2000) => String(form.get(k) ?? '').trim().slice(0, max);
+  const intent = String(form.get('intent') ?? '');
+  const id = get('id', 36);
+  const ip = getClientIp(Astro.request, Astro.clientAddress ?? '');
+
+  if (intent === 'pref-save') {
+    values.name = get('name', 100);
+    values.email = get('email', 200).toLowerCase();
+    values.register_number = get('register_number', 15).toUpperCase();
+    values.preferences = get('preferences', 800);
+    values.notes = get('notes', 1000);
+    if (values.name.length < 2) errors.push('Enter the member name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.push('Enter a valid email.');
+    if (!values.preferences) errors.push('Enter portfolio preferences (comma or line separated).');
+    if (!errors.length) {
+      const pid = id || crypto.randomUUID();
+      await db()
+        .prepare(
+          `INSERT INTO preference_forms (id, email, name, register_number, preferences, notes, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+           ON CONFLICT(email) DO UPDATE SET
+             name = excluded.name,
+             register_number = excluded.register_number,
+             preferences = excluded.preferences,
+             notes = excluded.notes,
+             updated_at = excluded.updated_at`,
+        )
+        .bind(pid, values.email, values.name, values.register_number, values.preferences, values.notes)
+        .run();
+      await writeAudit({
+        actorEmail: me.email,
+        actorName: me.name,
+        action: 'preference_saved',
+        entity: values.email,
+        detail: values.preferences.slice(0, 120),
+        ip,
+      });
+      return Astro.redirect('/portal/hr?msg=saved#preferences');
+    }
+  }
+
+  if (intent === 'pref-assign' && id) {
+    const portfolio = parseAssignablePortfolio(get('assigned_portfolio', 40));
+    if (!portfolio) errors.push('Choose a portfolio / desk to assign.');
+    else {
+      const row = await db().prepare(`SELECT * FROM preference_forms WHERE id = ?`).bind(id).first<PreferenceForm>();
+      if (!row) errors.push('Preference row not found.');
+      else {
+        await db()
+          .prepare(
+            `UPDATE preference_forms
+             SET assigned_portfolio = ?, status = 'assigned', updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+             WHERE id = ?`,
+          )
+          .bind(portfolio, id)
+          .run();
+        // ITDA is a real LC portfolio on the preference form, but not a portal login role yet.
+        const existing = await db().prepare(`SELECT email FROM members WHERE email = ?`).bind(row.email).first();
+        if (existing && roles.includes(portfolio as Role)) {
+          await db().prepare(`UPDATE members SET role = ? WHERE email = ?`).bind(portfolio, row.email).run();
+        }
+        await writeAudit({
+          actorEmail: me.email,
+          actorName: me.name,
+          action: 'preference_assigned',
+          entity: row.email,
+          detail: portfolio,
+          ip,
+        });
+        return Astro.redirect('/portal/hr?msg=assigned#preferences');
+      }
+    }
+  }
+
+  if (intent === 'pref-delete' && id) {
+    await db().prepare(`DELETE FROM preference_forms WHERE id = ?`).bind(id).run();
+    await writeAudit({ actorEmail: me.email, actorName: me.name, action: 'preference_deleted', entity: id, ip });
+    return Astro.redirect('/portal/hr?msg=deleted#preferences');
+  }
+}
 
 let members: Member[] = [];
-let drives: MembershipDrive[] = [];
-let eois: (MembershipEoi & { drive_title: string })[] = [];
+let prefs: PreferenceForm[] = [];
 let failed = false;
 try {
-  const [m, d, e] = await Promise.all([
+  const [m, p] = await Promise.all([
     db().prepare(`SELECT * FROM members ORDER BY name`).all<Member>(),
-    db().prepare(`SELECT * FROM membership_drives ORDER BY created_at DESC`).all<MembershipDrive>(),
-    db()
-      .prepare(
-        `SELECT e.*, d.title AS drive_title
-         FROM membership_eois e
-         JOIN membership_drives d ON d.id = e.drive_id
-         ORDER BY e.created_at DESC
-         LIMIT 100`,
-      )
-      .all<MembershipEoi & { drive_title: string }>(),
+    db().prepare(`SELECT * FROM preference_forms ORDER BY updated_at DESC`).all<PreferenceForm>(),
   ]);
   members = m.results;
-  drives = d.results;
-  eois = e.results;
+  prefs = p.results;
 } catch (err) {
   console.error(err);
   failed = true;
 }
 
-const openDrives = drives.filter((d) => isDriveOpenNow(d));
-const byRole = members.reduce<Record<string, number>>((acc, m) => {
+const coordinators = members.filter((m) => isCoordinatorRole(m.role));
+const byRole = coordinators.reduce<Record<string, number>>((acc, m) => {
   acc[m.role] = (acc[m.role] ?? 0) + 1;
   return acc;
 }, {});
+const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
 ---
 
 <Layout title="HR">
   <PageIntro
     label="Portfolio"
-    title="HR <br />directory."
-    lede="Membership roster and open drives. Approvals stay on Admin — this desk is for review and coordination."
+    title="IR HR <br />desk."
+    lede="Recruitment follow-through: preference forms, portfolio assignment, and the heads roster (IR HR SOP)."
   >
     <PortalNav />
   </PageIntro>
 
   <section class="container section-tight stack">
-    {failed && <p class="notice notice--error" role="alert">Couldn’t load HR data. Apply migrations if needed.</p>}
+    {msg && <p class="notice notice--ok" role="status">{msg}</p>}
+    {failed && <p class="notice notice--error" role="alert">Could not load HR data. Apply migration 0021 if needed.</p>}
+    {errors.length > 0 && <div class="notice notice--error" role="alert"><ul>{errors.map((e) => <li>{e}</li>)}</ul></div>}
 
-    <p class="label">Role counts</p>
+    <p class="label" id="preferences">Preference forms ({prefs.length})</p>
+    <p class="hint muted">SOP Step 12: capture portfolio preferences, then assign. Membership drives stay on Admin.</p>
+    <details class="panel" open={errors.length > 0 || prefs.length === 0}>
+      <summary class="h2">Add / update preference</summary>
+      <form class="form" method="post">
+        <input type="hidden" name="intent" value="pref-save" />
+        <div class="row">
+          <label class="field"><span>Name</span><input name="name" required maxlength="100" value={values.name} /></label>
+          <label class="field"><span>Email</span><input name="email" type="email" required maxlength="200" value={values.email} /></label>
+        </div>
+        <label class="field"><span>Register number</span><input name="register_number" maxlength="15" value={values.register_number} /></label>
+        <label class="field"><span>Preferences</span><textarea name="preferences" required rows="3" maxlength="800" placeholder="Outgoing, PR, CMA, ITDA">{values.preferences}</textarea></label>
+        <label class="field"><span>Notes</span><textarea name="notes" rows="2" maxlength="1000">{values.notes}</textarea></label>
+        <div class="send"><button class="btn" type="submit">Save preference</button></div>
+      </form>
+    </details>
+
+    {prefs.length > 0 && (
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Member</th><th>Preferences</th><th>Status</th><th>Assign</th></tr></thead>
+          <tbody>
+            {prefs.map((p) => (
+              <tr>
+                <td>
+                  <a class="link" href={`/portal/hr/member?email=${encodeURIComponent(p.email)}`}><strong>{p.name}</strong></a>
+                  <br /><span class="muted">{p.email}{p.register_number ? ` · ${p.register_number}` : ''}</span>
+                  {p.notes && <><br /><span class="muted">{p.notes}</span></>}
+                </td>
+                <td>{p.preferences}</td>
+                <td>
+                  {preferenceStatusLabel(parsePreferenceStatus(p.status) ?? 'submitted')}
+                  {p.assigned_portfolio ? <><br /><span class="muted">{p.assigned_portfolio}</span></> : null}
+                </td>
+                <td>
+                  <form method="post" class="assign">
+                    <input type="hidden" name="intent" value="pref-assign" />
+                    <input type="hidden" name="id" value={p.id} />
+                    <select name="assigned_portfolio" required>
+                      <option value="">Portfolio…</option>
+                      {assignablePortfolios.map((a) => (
+                        <option value={a} selected={p.assigned_portfolio === a}>{assignablePortfolioLabel(a)}</option>
+                      ))}
+                    </select>
+                    <button class="btn" type="submit">Assign</button>
+                  </form>
+                  <form method="post" class="inline">
+                    <input type="hidden" name="intent" value="pref-delete" />
+                    <input type="hidden" name="id" value={p.id} />
+                    <button class="link muted" type="submit">Delete</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+
+    <p class="label">Desk counts</p>
     <ul class="tiles">
       {Object.entries(byRole)
         .sort(([a], [b]) => a.localeCompare(b))
@@ -63,74 +217,41 @@ const byRole = members.reduce<Record<string, number>>((acc, m) => {
         ))}
     </ul>
 
-    <p class="label">Open membership drives ({openDrives.length})</p>
-    {openDrives.length === 0 ? (
-      <p class="notice">No published drive is open right now. Admin creates drives on the Admin workspace.</p>
-    ) : (
-      <ul class="rows list">
-        {openDrives.map((d) => (
-          <li class="row">
-            <span class="what">
-              <strong>{d.title}</strong>
-              <br />
-              <span class="muted">{d.opens_at.replace('T', ' ') || '—'} → {d.closes_at.replace('T', ' ') || '—'} · {d.fee_note || 'Fee note unset'}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    )}
-
-    <p class="label">Recent membership applications ({eois.length})</p>
-    {eois.length === 0 && !failed ? (
-      <p class="muted">No Expressions of Interest yet.</p>
+    <p class="label">Coordinators / heads ({coordinators.length})</p>
+    {coordinators.length === 0 && !failed ? (
+      <p class="muted">No coordinator roles on the roster yet.</p>
     ) : (
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Student</th><th>Drive</th><th>Status</th><th>Submitted</th></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Register</th><th>Division</th><th>Portfolio / desk</th></tr></thead>
           <tbody>
-            {eois.map((e) => (
+            {coordinators.map((m) => (
               <tr>
-                <td>
-                  <strong>{e.name}</strong>
-                  <br />
-                  <span class="muted">{e.email}{e.register_number ? ` · ${e.register_number}` : ''}</span>
-                </td>
-                <td>{e.drive_title}</td>
-                <td>{eoiStatusLabel(parseEoiStatus(e.status) ?? 'submitted')}</td>
-                <td class="muted">{e.created_at.slice(0, 10)}</td>
+                <td><a class="link" href={`/portal/hr/member?email=${encodeURIComponent(m.email)}`}>{m.name}</a></td>
+                <td class="muted">{m.email}</td>
+                <td>{m.register_number || '-'}</td>
+                <td>{m.division || '-'}</td>
+                <td>{m.role}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
     )}
-    <p class="muted">To approve or reject EoIs, open <a class="link" href="/portal/workspace">Workspace</a> with an Admin account.</p>
-
-    <p class="label">Members ({members.length})</p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Register</th><th>Division</th><th>Role</th></tr></thead>
-        <tbody>
-          {members.map((m) => (
-            <tr>
-              <td>{m.name}</td>
-              <td class="muted">{m.email}</td>
-              <td>{m.register_number || '—'}</td>
-              <td>{m.division || '—'}</td>
-              <td>{m.role}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   </section>
 </Layout>
 
 <style>
   .stack { display: flex; flex-direction: column; gap: var(--s-5); }
+  .hint { margin: 0; font-size: var(--fs-sm); max-width: 56ch; }
   .tiles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-4) var(--s-6); }
   .tile { display: flex; flex-direction: column; gap: 0.2rem; min-width: 5rem; }
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
   th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); vertical-align: top; }
+  .assign { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; margin-bottom: 0.35rem; }
+  .assign select { font: inherit; }
+  .inline { display: inline; }
+  .panel { border: 1px solid var(--line); padding: var(--s-4); }
+  .panel summary { cursor: pointer; margin-bottom: var(--s-3); }
 </style>

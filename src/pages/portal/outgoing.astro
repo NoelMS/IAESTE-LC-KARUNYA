@@ -194,7 +194,7 @@ const msg = messages[msgKey];
   <PageIntro
     label="Portfolio"
     title="Outgoing <br />workspace."
-    lede="Host coordination, pre-departure clearance, then internship progress through completion. Stages are recorded here — documents are not sent and visas are not applied for by this portal."
+    lede="Outgoing SOP: nomination documents and EP submit, employer decision, then tickets / Arrival Note and internship progress. Records only - EP upload and visas stay outside this portal."
   >
     <PortalNav />
   </PageIntro>
@@ -203,8 +203,8 @@ const msg = messages[msgKey];
     {msg && <p class="notice notice--ok" role="status">{msg}</p>}
     {failed && <p class="notice notice--error" role="alert">Couldn't load cases. Please try again shortly.</p>}
 
-    <p class="label">Host cases ({hostAll.length})</p>
-    <ul class="tiles" aria-label="Host stage counts">
+    <p class="label">Nomination / EP ({hostAll.length})</p>
+    <ul class="tiles" aria-label="Nomination stage counts">
       {hostStages.map((s) => (
         <li>
           <a class:list={['tile', hostFilter === s && 'tile--on']} href={hostFilter === s ? '/portal/outgoing' : `/portal/outgoing?stage=${s}`}>
@@ -221,7 +221,7 @@ const msg = messages[msgKey];
     )}
 
     {hostCases.length === 0 && !failed ? (
-      <p class="notice">No host cases yet. When Admin nominates a student, they appear here at Documents pending.</p>
+      <p class="notice">No nomination cases yet. When Admin nominates a student, they appear here at Nomination documents.</p>
     ) : (
       <div class="table-wrap">
         <table>
@@ -230,7 +230,7 @@ const msg = messages[msgKey];
               <th>Student</th>
               <th>Offer</th>
               <th>Applied</th>
-              <th>Host stage</th>
+              <th>Nomination stage</th>
             </tr>
           </thead>
           <tbody>
@@ -241,7 +241,7 @@ const msg = messages[msgKey];
                   <td>
                     <strong>{c.name}</strong>
                     <br />
-                    <span class="muted">{c.register_number || '—'}</span>
+                    <span class="muted">{c.register_number || '-'}</span>
                     <br />
                     <a class="link" href={`mailto:${c.email}`}>{c.email}</a>
                   </td>
@@ -272,7 +272,7 @@ const msg = messages[msgKey];
       </div>
     )}
     <p class="muted note">
-      Setting <strong>Accepted by host</strong> opens pre-departure below at Preparing documents. Leaving accepted clears pre-departure.
+      Setting <strong>Accepted (employer)</strong> opens pre-departure below at Tickets & insurance. Leaving accepted clears pre-departure.
     </p>
   </section>
 
@@ -299,7 +299,7 @@ const msg = messages[msgKey];
     )}
 
     {travelCases.length === 0 && !failed ? (
-      <p class="notice">No pre-departure cases yet. They appear when a host case is set to Accepted by host.</p>
+      <p class="notice">No pre-departure cases yet. They appear when nomination is set to Accepted (employer).</p>
     ) : (
       <div class="table-wrap">
         <table>
@@ -319,7 +319,7 @@ const msg = messages[msgKey];
                   <td>
                     <strong>{c.name}</strong>
                     <br />
-                    <span class="muted">{c.register_number || '—'}</span>
+                    <span class="muted">{c.register_number || '-'}</span>
                     <br />
                     <a class="link" href={`mailto:${c.email}`}>{c.email}</a>
                   </td>
@@ -350,7 +350,7 @@ const msg = messages[msgKey];
       </div>
     )}
     <p class="muted note">
-      Pre-departure clearance is a record only. Visa filing, insurance purchase and ticket booking stay outside this portal. Setting <strong>Cleared for pre-departure</strong> opens Internship below.
+      Pre-departure is a record only (SOP Steps 18-22). Visa filing and ticket booking stay outside this portal. Setting <strong>Arrival Note submitted</strong> opens Internship below.
     </p>
   </section>
 
@@ -397,7 +397,7 @@ const msg = messages[msgKey];
                   <td>
                     <strong>{c.name}</strong>
                     <br />
-                    <span class="muted">{c.register_number || '—'}</span>
+                    <span class="muted">{c.register_number || '-'}</span>
                     <br />
                     <a class="link" href={`mailto:${c.email}`}>{c.email}</a>
                   </td>

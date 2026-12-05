@@ -8,12 +8,12 @@ const titles = {
   hr: 'HR',
   cma: 'CMA',
   incoming: 'Incoming',
-  faculty: 'Faculty',
   president: 'President',
   pr: 'PR',
   finance: 'Finance',
 } as const;
-const mine = portfolios.filter((p) => canAccess(member.role, p));
+const desks = portfolios.filter((p) => canAccess(member.role, p));
+const showFaculty = canAccess(member.role, 'faculty');
 const path = Astro.url.pathname.replace(/\/$/, '');
 const general = [
   ['/portal', 'Home'],
@@ -32,11 +32,19 @@ const cur = (href: string) => (path === href || (href !== '/portal' && path.star
       {general.map(([href, label]) => <li><a class="link" href={href} aria-current={cur(href)}>{label}</a></li>)}
     </ul>
   </div>
-  {mine.length > 0 && (
+  {desks.length > 0 && (
     <div class="group">
       <span class="tag">Desks</span>
       <ul>
-        {mine.map((p) => <li><a class="link" href={`/portal/${p}`} aria-current={cur(`/portal/${p}`)}>{titles[p]}</a></li>)}
+        {desks.map((p) => <li><a class="link" href={`/portal/${p}`} aria-current={cur(`/portal/${p}`)}>{titles[p]}</a></li>)}
+      </ul>
+    </div>
+  )}
+  {showFaculty && (
+    <div class="group">
+      <span class="tag">Faculty</span>
+      <ul>
+        <li><a class="link" href="/portal/faculty" aria-current={cur('/portal/faculty')}>Faculty desk</a></li>
       </ul>
     </div>
   )}

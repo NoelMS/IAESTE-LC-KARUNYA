@@ -16,6 +16,7 @@ interface Props {
 const { title, description = site.description, intro = false, footer = true } = Astro.props;
 const pageTitle = title ? `${title} | ${site.name}` : `${site.name} | Engineering careers across borders`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const portalFooter = Astro.url.pathname.startsWith('/portal');
 ---
 
 <html lang="en" data-intro={intro ? '' : undefined}>
@@ -58,7 +59,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <Header />
     <main id="main">
       <slot />
-      {footer && <Footer />}
+      {footer && <Footer compact={portalFooter} />}
     </main>
     <div id="cursor" aria-hidden="true"><span></span></div>
     <script>

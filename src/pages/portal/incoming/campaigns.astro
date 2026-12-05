@@ -92,7 +92,7 @@ if (Astro.request.method === 'POST') {
       actorName: me.name,
       action: published ? 'campaign_published' : 'campaign_unpublished',
       entity: id,
-      ip: (Astro.request.headers.get('cf-connecting-ip') ?? ''),
+      ip: getClientIp(Astro.request, Astro.clientAddress ?? ''),
     });
     return Astro.redirect('/portal/incoming/campaigns?msg=updated');
   }
@@ -174,11 +174,11 @@ const msg = messages[Astro.url.searchParams.get('msg') ?? ''];
         <div class="row">
           <label class="field">
             <span>Campaign Title</span>
-            <input name="title" required maxlength="160" placeholder="IAESTE Faculty Offer Generation Campaign 2026–2027" value={values.title} />
+            <input name="title" required maxlength="160" placeholder="IAESTE Faculty Offer Generation Campaign 2026-2027" value={values.title} />
           </label>
           <label class="field">
             <span>Academic Year</span>
-            <input name="academic_year" required maxlength="40" placeholder="2026–2027" value={values.academic_year} />
+            <input name="academic_year" required maxlength="40" placeholder="2026-2027" value={values.academic_year} />
           </label>
         </div>
         <div class="row">
